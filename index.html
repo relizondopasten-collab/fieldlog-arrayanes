@@ -35,7 +35,7 @@ const FIREBASE_CONFIG = {
      poner el mismo valor en el archivo version.json
 ══════════════════════════════════════════ -->
 <script>
-const APP_V = '2026-11-19-2';
+const APP_V = '2026-12-01-2';
 
 function flAviso(msg){ try{ toast(msg) }catch(e){ alert(msg) } }
 
@@ -413,9 +413,9 @@ select:focus,input:focus{border-color:var(--green)}
       <div id="apoyoSection" style="display:none;background:var(--cream);border:1.5px solid var(--sand);border-radius:11px;padding:10px 12px;margin-bottom:9px">
         <label for="chkApoyo" style="display:flex;align-items:center;gap:7px;margin:0;font-size:12px;text-transform:none;letter-spacing:0;font-weight:600;color:var(--dark);cursor:pointer"><input type="checkbox" id="chkApoyo" onchange="onChkApoyo()" style="width:16px;height:16px;accent-color:var(--green);cursor:pointer">🤝 Tuvo persona de apoyo</label>
         <div id="apoyoDiv" style="display:none;margin-top:8px">
-          <div style="font-size:11px;color:var(--muted);line-height:1.4;margin-bottom:7px">Las labores y mesas de esta entrada quedan a nombre del encargado. El apoyo registra su propio día aparte.</div>
+          <div style="font-size:11px;color:var(--muted);line-height:1.4;margin-bottom:7px">Las labores y mesas de esta entrada quedan a nombre del encargado. Indica <b>en qué labor</b> ayudó cada persona y cuántas horas (si ayudó en dos labores, agrega dos líneas). El apoyo registra su propio día aparte.</div>
           <div id="apoyoRows"></div>
-          <button type="button" class="btn btn-secondary" style="margin-top:4px;padding:7px;font-size:11px" onclick="addApoyoRow()">＋ Otra persona de apoyo</button>
+          <button type="button" class="btn btn-secondary" style="margin-top:4px;padding:7px;font-size:11px" onclick="addApoyoRow()">＋ Otra línea de apoyo</button>
         </div>
       </div>
       <div style="margin-bottom:4px">
@@ -508,6 +508,22 @@ select:focus,input:focus{border-color:var(--green)}
       <div id="avMsg" style="margin-top:8px;font-size:11px;color:var(--muted)"></div>
     </div>
     <div id="avView" style="margin:0 0 20px"></div>
+    <!-- 2026-12-01: capacidad por ayuda recibida (argumento para ajustar plantas por encargado) -->
+    <div class="card" style="padding:12px 14px">
+      <div class="card-title">🤝 Capacidad: ayuda recibida por encargado</div>
+      <p style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px">Cuánta ayuda recibió cada encargado, en qué labores, y cuánto ayudó él a otros. Sugiere reducir, mantener o aumentar sus plantas.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">
+        <div><label>Desde</label><input type="date" id="capaDesde" onchange="capaRender()"></div>
+        <div><label>Hasta</label><input type="date" id="capaHasta" onchange="capaRender()"></div>
+      </div>
+      <div class="form-row" style="margin-bottom:10px"><label>Zona / subjefe</label><select id="capaSel" onchange="capaRender()"></select></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        <button class="btn btn-secondary" onclick="capaDescargarExcel()" style="font-size:11px;padding:8px;margin:0">📥 Descargar Excel</button>
+        <button class="btn btn-secondary" onclick="capaDescargarHTML()" style="font-size:11px;padding:8px;margin:0">📤 Descargar para compartir (HTML)</button>
+      </div>
+      <div id="capaMsg" style="margin-top:8px;font-size:11px;color:var(--muted)"></div>
+    </div>
+    <div id="capaView" style="margin:0 0 20px"></div>
     <!-- Informes anteriores: escondidos (no borrados) para reactivarlos más adelante -->
     <div id="infOtros" style="display:none">
     <div class="card" style="padding:12px 14px">
@@ -775,7 +791,9 @@ const LABORES=[
   {id:67,d:"No labor en planta por gutación"},
   {id:68,d:"Aplicación"},
   {id:69,d:"Ausencia por horas"},
-  {id:70,d:"Replante por mala plantación"}
+  {id:70,d:"Replante por mala plantación"},
+  {id:71,d:"Ordenar las plantas sobre el alambre"},
+  {id:72,d:"Despunte y ordenar las plantas sobre el alambre"}
 ];
 // Lista antigua (versión 1) — solo para mostrar registros históricos guardados antes del cambio
 const LABORES_V1=[
@@ -1059,12 +1077,22 @@ async function doLogin(){
     await auth.signInWithEmailAndPassword(email,pass);
   }catch(e){
     loading(false);
-    errEl.textContent=e.code==='auth/wrong-password'||e.code==='auth/user-not-found'
-      ?'Email o contraseña incorrectos':'Error: '+e.message;
+    errEl.textContent=loginErrTxt(e);
     errEl.style.display='block';
   }
 }
 
+// Mensajes claros de inicio de sesión (Firebase nuevo devuelve auth/invalid-credential en vez de wrong-password)
+function loginErrTxt(e){
+  const c=(e&&e.code)||'';
+  if(['auth/wrong-password','auth/user-not-found','auth/invalid-credential','auth/invalid-login-credentials'].includes(c))
+    return 'Email o contraseña incorrectos. Revisa que el email esté en minúsculas y sin espacios, y la contraseña tal cual (mayúsculas/minúsculas).';
+  if(c==='auth/invalid-email')return 'El email no es válido (revisa que no tenga espacios ni letras de más).';
+  if(c==='auth/user-disabled')return 'Esta cuenta está deshabilitada en Firebase. Consulta con el administrador.';
+  if(c==='auth/too-many-requests')return 'Demasiados intentos fallidos: la cuenta quedó en espera unos minutos. Espera y vuelve a intentar (o pide restablecer la contraseña).';
+  if(c==='auth/network-request-failed')return 'Sin conexión a internet. Revisa la señal o el wifi y vuelve a intentar.';
+  return 'Error: '+((e&&e.message)||e)+(c?' ('+c+')':'');
+}
 function doLogout(){
   if(!confirm('¿Cerrar sesión?'))return;
   auth.signOut();
@@ -1101,6 +1129,8 @@ auth.onAuthStateChanged(async user=>{
       loading(false);currentProfile=null;
       await auth.signOut();
       toast('⛔ Este usuario ya no tiene acceso a la app. Consulta con el administrador.');
+      const errEl=document.getElementById('loginError');
+      if(errEl){errEl.textContent='⛔ Este usuario está bloqueado en la app ('+(user.email||'')+'). El administrador debe desbloquearlo en Config → Usuarios.';errEl.style.display='block';}
       return;
     }
     bootApp();
@@ -1431,8 +1461,24 @@ function jornadaTxt(r){
 }
 
 // ── PERSONA DE APOYO (2026-09-29-2) ──
-// Guarda en el registro: apoyos:[{workerId,predioId,horas}] · "otro" = externo
-const MAX_APOYO=3;
+// Guarda en el registro: apoyos:[{workerId,predioId,horas,laborId}] · "otro" = externo
+// Desde 2026-12-01 cada apoyo indica la labor en que ayudó (laborId). Registros antiguos no la tienen.
+const MAX_APOYO=6;
+// Labores elegidas en el formulario (para el selector "¿En qué labor?")
+function apoyoLabsForm(){
+  const ids=[];
+  document.querySelectorAll('#laborRows .lr-labor').forEach(sel=>{const v=parseInt(sel.value)||0;if(v&&!ids.includes(v))ids.push(v)});
+  return ids;
+}
+function apoyoLabOptsHTML(val){
+  const ids=apoyoLabsForm();
+  if(!ids.length)return '<option value="">— Elige primero las labores —</option>';
+  const v=(ids.length===1&&!val)?ids[0]:(+val||0);
+  return '<option value="">— ¿En qué labor? —</option>'+ids.map(id=>`<option value="${id}"${v===id?' selected':''}>${id} · ${laborLabel(id,LABOR_V)}</option>`).join('');
+}
+function updApoyoLabs(){
+  document.querySelectorAll('#apoyoRows .ap-l').forEach(sel=>{const v=sel.value;sel.innerHTML=apoyoLabOptsHTML(v);});
+}
 function apoyoOptsHTML(excluir,val){
   const opts=PRED_ORDER.map(z=>{
     const l=sortWs(wActivos(wMap[z]||[])).filter(w=>w.id!==excluir);
@@ -1442,11 +1488,13 @@ function apoyoOptsHTML(excluir,val){
 }
 function addApoyoRow(){
   const cont=document.getElementById('apoyoRows');if(!cont)return;
-  if(cont.querySelectorAll('.apoyo-row').length>=MAX_APOYO){toast('Máximo '+MAX_APOYO+' personas de apoyo');return}
+  if(cont.querySelectorAll('.apoyo-row').length>=MAX_APOYO){toast('Máximo '+MAX_APOYO+' líneas de apoyo');return}
   const row=document.createElement('div');row.className='apoyo-row';
   row.style.cssText='display:flex;gap:6px;align-items:flex-end;margin-bottom:6px';
-  row.innerHTML=`<div style="flex:1;min-width:0"><label style="font-size:10px">Persona de apoyo</label><select class="ap-w">${apoyoOptsHTML(document.getElementById('selW').value,'')}</select></div>
-    <div style="flex:0 0 74px"><label style="font-size:10px">Horas</label><input type="number" class="ap-h" min="0.5" max="12" step="0.5" placeholder="h" style="text-align:center"></div>
+  row.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-items:flex-end;margin-bottom:8px;padding-bottom:6px;border-bottom:1px dashed var(--sand)';
+  row.innerHTML=`<div style="flex:1 1 100%;min-width:0"><label style="font-size:10px">Persona de apoyo</label><select class="ap-w">${apoyoOptsHTML(document.getElementById('selW').value,'')}</select></div>
+    <div style="flex:1;min-width:0"><label style="font-size:10px">¿En qué labor ayudó?</label><select class="ap-l">${apoyoLabOptsHTML('')}</select></div>
+    <div style="flex:0 0 70px"><label style="font-size:10px">Horas</label><input type="number" class="ap-h" min="0.5" max="12" step="0.5" placeholder="h" style="text-align:center"></div>
     <button type="button" class="rm-labor" style="margin-bottom:9px" onclick="rmApoyoRow(this)">✕</button>`;
   cont.appendChild(row);
 }
@@ -1481,17 +1529,21 @@ function leerApoyos(){
   const wId=document.getElementById('selW').value;
   const out=[],vistos=new Set();
   for(const row of document.querySelectorAll('#apoyoRows .apoyo-row')){
-    const sel=row.querySelector('.ap-w'),hIn=row.querySelector('.ap-h');
-    const v=sel.value,h=parseFloat(hIn.value)||0;
+    const sel=row.querySelector('.ap-w'),hIn=row.querySelector('.ap-h'),lSel=row.querySelector('.ap-l');
+    const v=sel.value,h=parseFloat(hIn.value)||0,lab=parseInt(lSel&&lSel.value)||0;
     sel.style.borderColor=v?'':'var(--red)';hIn.style.borderColor=h>0?'':'var(--red)';
+    if(lSel)lSel.style.borderColor=lab?'':'var(--red)';
     if(!v)return {err:'Selecciona la persona de apoyo'};
+    if(!lab)return {err:'Indica en qué labor ayudó la persona de apoyo'};
+    if(!apoyoLabsForm().includes(lab))return {err:'La labor del apoyo debe ser una de las labores registradas'};
     if(!(h>0))return {err:'Indica las horas de apoyo'};
     if(h>12)return {err:'Las horas de apoyo no pueden superar 12'};
     const [predioId,workerId]=v.split('|');
     if(workerId===wId)return {err:'La persona de apoyo no puede ser el mismo encargado'};
-    if(workerId!=='otro'&&vistos.has(workerId))return {err:'Hay una persona de apoyo repetida'};
-    vistos.add(workerId);
-    out.push({workerId,predioId:predioId==='otro'?null:predioId,horas:h});
+    const key=workerId+'|'+lab;
+    if(workerId!=='otro'&&vistos.has(key))return {err:'Hay una persona de apoyo repetida en la misma labor'};
+    vistos.add(key);
+    out.push({workerId,predioId:predioId==='otro'?null:predioId,horas:h,laborId:lab});
   }
   if(!out.length)return {apoyos:null};
   return {apoyos:out};
@@ -1598,6 +1650,7 @@ function checkCosecha(sel){
   const cajasRow=row.querySelector('.lr-cajas-row');
   if(cajasRow)cajasRow.style.display=parseInt(sel.value)===ID_COSECHA?'block':'none';
   checkReplantar(sel);
+  try{updApoyoLabs();}catch(e){}
 }
 
 // Labor 64 (Replantar) tiene campos especiales: zona, módulo, plantas.
@@ -1659,7 +1712,7 @@ function onLaborPicked(sel){
 function rmLaborRow(btn){
   btn.closest('.labor-row').remove();
   document.querySelectorAll('.labor-row').forEach((r,i)=>{r.dataset.idx=i+1;r.querySelector('.labor-row-num span').textContent=`Labor ${i+1}`});
-  updateLaborUI();
+  updateLaborUI();updApoyoLabs();
 }
 function updateLaborUI(){
   const cont=document.getElementById('laborRows'),count=cont.querySelectorAll('.labor-row').length;
@@ -1793,7 +1846,7 @@ function eHTML(e,pred=activePred){
       ${canDel?`<button class="del-btn" onclick="delEntry('${e.id}')">✕</button>`:''}
     </div>
     ${reemplazoHTML}
-    ${(e.apoyos&&e.apoyos.length)?`<div style="background:#ECFDF5;border-radius:7px;padding:5px 9px;margin-top:5px;font-size:11px;color:#047857;line-height:1.45">🤝 Apoyo: ${e.apoyos.map(a=>`<strong>${apoyoNombre(a)}</strong>${a.predioId&&a.predioId!==pred&&PREDIOS[a.predioId]?` (${PREDIOS[a.predioId].nombre})`:''} · ${a.horas} h`).join(' · ')}</div>`:''}
+    ${(e.apoyos&&e.apoyos.length)?`<div style="background:#ECFDF5;border-radius:7px;padding:5px 9px;margin-top:5px;font-size:11px;color:#047857;line-height:1.45">🤝 Apoyo: ${e.apoyos.map(a=>`<strong>${apoyoNombre(a)}</strong>${a.predioId&&a.predioId!==pred&&PREDIOS[a.predioId]?` (${PREDIOS[a.predioId].nombre})`:''} · ${a.horas} h${a.laborId?' en '+a.laborId+' '+laborLabel(a.laborId,LABOR_V):''}`).join(' · ')}</div>`:''}
     <div class="badges" style="margin:7px 0">
       <span class="badge b${pc}">${PREDIOS[pred].nombre}</span>
       ${e.cicloTemporada
@@ -1902,7 +1955,7 @@ async function guardar(){
     let fotosSell=[];
     if(nFotos){
       const sello=selloFoto(wSel,labores,obs,ausente,tipo);
-      if(apoyos)sello.splice(2,0,'Apoyo: '+apoyos.map(a=>apoyoNombre(a)+' '+a.horas+'h').join(', '));
+      if(apoyos)sello.splice(2,0,'Apoyo: '+apoyos.map(a=>apoyoNombre(a)+' '+a.horas+'h'+(a.laborId?' ('+a.laborId+')':'')).join(', '));
       if(prestadoDe)sello.splice(2,0,`Prestado de ${PREDIOS[prestadoDe].nombre}${subjefeOrigen?' ('+subjefeOrigen+')':''}`);
       for(const f of fotosPend){
         const img=await cargarImg(f.data);
@@ -3385,10 +3438,10 @@ async function loadUsers(){
     usersCache=snap.docs.map(d=>({uid:d.id,...d.data()}));
     const div=document.getElementById('usersList');
     if(!div)return;
-    div.innerHTML=usersCache.map(u=>`<div class="user-row">
+    div.innerHTML=usersCache.map(u=>`<div class="user-row"${u.bloqueado?' style="background:#FEF2F2;border-left:3px solid #DC2626"':''}>
       <div class="ur-info">
         <div class="ur-name">${u.nombre||u.email}</div>
-        <div class="ur-meta">${u.email} · <span class="role-badge ${u.role==='admin'?'role-admin':u.role==='jefe'?'role-jefe':'role-subjefe'}">${ROLE_LABEL[u.role]||u.role}</span> · ${u.predioId||'—'} ${u.subjefe?'· '+u.subjefe:''}</div>
+        <div class="ur-meta">${u.email} · <span class="role-badge ${u.role==='admin'?'role-admin':u.role==='jefe'?'role-jefe':'role-subjefe'}">${ROLE_LABEL[u.role]||u.role}</span> · ${u.predioId||'—'} ${u.subjefe?'· '+u.subjefe:''}${u.bloqueado?' · <strong style="color:#DC2626">⛔ BLOQUEADO (no puede entrar)</strong>':''}</div>
       </div>
       <div style="display:flex;gap:4px;flex-shrink:0">
         <button class="btn btn-secondary btn-sm" onclick="modalEditarUsuario('${u.uid}')">✏️</button>
@@ -3451,6 +3504,7 @@ function modalEditarUsuario(uid){
   document.getElementById('modalContent').innerHTML=`
     <div class="modal-title">✏️ Editar usuario</div>
     <div class="modal-sub">${u.email}</div>
+    ${u.bloqueado?`<div style="background:#FEF2F2;border:1px solid #FCA5A5;border-radius:8px;padding:8px 10px;margin-bottom:10px;font-size:12px;color:#991B1B">⛔ Este usuario está <strong>bloqueado</strong> (no puede iniciar sesión)${u.roleAnterior?' · rol anterior: '+(ROLE_LABEL[u.roleAnterior]||u.roleAnterior):''}.<label style="display:flex;gap:6px;align-items:center;margin-top:6px;font-weight:600;color:#991B1B"><input type="checkbox" id="euDesbloquear" checked style="width:auto"> Desbloquear al guardar</label></div>`:''}
     <div class="form-row"><label>Nombre visible</label><input type="text" id="euNombre" value="${(u.nombre||'').replace(/"/g,'&quot;')}"></div>
     <div class="form-grid">
       <div><label>Rol</label>
@@ -3489,6 +3543,8 @@ async function guardarEdicionUsuario(uid){
   try{
     const upd={role,predioId,subjefe};
     if(nombre)upd.nombre=nombre;
+    const desb=document.getElementById('euDesbloquear');
+    if(desb&&desb.checked){upd.bloqueado=false;upd.desbloqueadoTs=Date.now();}
     await colUsers().doc(uid).update(upd);
     if(uid===currentUser.uid){currentProfile={...currentProfile,role,predioId,subjefe,nombre:nombre||currentProfile.nombre};applyRoleUI();}
     closeModal();loadUsers();toast('✅ Usuario actualizado');
@@ -4707,6 +4763,143 @@ async function avRender(){
   }catch(e){if(tok!==avTok)return;view.innerHTML='';document.getElementById('avMsg').textContent='❌ Error: '+e.message}
 }
 
+// ── Capacidad por ayuda recibida (2026-12-01) ──
+// Objetivo (jefatura): cuantificar cuánta ayuda recibe cada encargado y en qué labores, para
+// argumentar frente a él si ajustar sus plantas (reducir / mantener / aumentar).
+// Ayuda recibida = horas de apoyo registradas en sus entradas. Desde 2026-12-01 el apoyo trae la labor;
+// en registros antiguos (sin labor) las horas se reparten entre las labores del día según sus horas (estimado).
+// Ayuda dada = horas que él figura como apoyo en entradas de otros encargados.
+// % ayuda = recibida ÷ (propias + recibida). % dada = dada ÷ (propias + dada).
+// Reducir: % ayuda > 15 %. Aumentar: % dada > 15 % y % ayuda < 5 %. Mantener: resto. Sin datos: < 24 h propias.
+const CAPA_UMBRAL=15,CAPA_SIN_AYUDA=5,CAPA_MIN_H=24;
+let capaUlt=null;
+function capaRedondear(n){return Math.round(n/100)*100}
+function capaInitSel(){
+  const sel=document.getElementById('capaSel');if(!sel)return;
+  const cur=sel.value;
+  sel.innerHTML='<option value="">— Todas las zonas —</option>'+PRED_ORDER.map(z=>(PREDIOS[z].subjefes||[]).map(sub=>
+    `<option value="${z}|${dbEsc(sub)}">${dbEsc(PREDIOS[z].nombre)} · ${dbEsc(sub)}</option>`).join('')).join('');
+  if(cur&&[...sel.options].some(o=>o.value===cur))sel.value=cur;
+  const d=document.getElementById('capaDesde'),h=document.getElementById('capaHasta');
+  if(h&&!h.value)h.value=todayIso;
+  if(d&&!d.value)d.value=avIsoMas(todayIso,-27);
+}
+function calcCapaAyuda(rz,zonas,subF){
+  // encargados a evaluar
+  const ws=[];
+  zonas.forEach(z=>encargadosZona(z).forEach(w=>{if((!subF||nSub(w.subjefe)===nSub(subF))&&!ws.some(x=>x.id===w.id))ws.push({w,z})}));
+  const idx={};ws.forEach(o=>{idx[o.w.id]={w:o.w,z:o.z,sub:o.w.subjefe,prop:0,rec:0,recEst:0,dada:0,dias:new Set(),lab:{},dadaA:{}}});
+  const lab=(X,id)=>X.lab[id]||(X.lab[id]={id,prop:0,rec:0});
+  PRED_ORDER.forEach(z=>(rz[z]||[]).forEach(r=>{
+    if(r.ausente)return;
+    const lv=recLV(r);
+    const lines=(r.labores||[]).map(l=>({id:normLaborId(l.laborId,lv),h:+l.horas||0}));
+    const X=idx[r.workerId];
+    if(X){
+      X.dias.add(r.fecha);
+      lines.forEach(l=>{X.prop+=l.h;lab(X,l.id).prop+=l.h});
+      (r.apoyos||[]).forEach(a=>{
+        const h=+a.horas||0;if(!h)return;X.rec+=h;
+        if(a.laborId){lab(X,a.laborId).rec+=h;return}
+        // sin labor (registro antiguo): reparto proporcional a las horas de cada labor del día
+        X.recEst+=h;
+        const tot=lines.reduce((s,l)=>s+l.h,0);
+        if(!lines.length){lab(X,'?').rec+=h;return}
+        lines.forEach(l=>{lab(X,l.id).rec+=tot>0?h*l.h/tot:h/lines.length});
+      });
+    }
+    (r.apoyos||[]).forEach(a=>{
+      const Y=idx[a.workerId];if(!Y||a.workerId===r.workerId)return;
+      const h=+a.horas||0;Y.dada+=h;
+      const o=wById(r.workerId,z);const nm=o?wDisplay(o):'—';Y.dadaA[nm]=(Y.dadaA[nm]||0)+h;
+    });
+  }));
+  const out=Object.values(idx).map(X=>{
+    const plantas=+X.w.plantas||0;
+    const pctRec=(X.prop+X.rec)>0?X.rec/(X.prop+X.rec)*100:null;
+    const pctDada=(X.prop+X.dada)>0?X.dada/(X.prop+X.dada)*100:null;
+    const labs=Object.values(X.lab).filter(l=>l.rec>0).map(l=>({...l,pct:(l.prop+l.rec)>0?l.rec/(l.prop+l.rec)*100:0})).sort((a,b)=>b.rec-a.rec);
+    let sug,cls,plSug=null;
+    if(X.prop<CAPA_MIN_H){sug='Sin datos suficientes';cls='nd'}
+    else if(pctRec>CAPA_UMBRAL){sug='Reducir plantas';cls='red';if(plantas)plSug=capaRedondear(plantas*(1-pctRec/100))}
+    else if(pctDada>CAPA_UMBRAL&&pctRec<CAPA_SIN_AYUDA){sug='Puede llevar más plantas';cls='up';if(plantas)plSug=capaRedondear(plantas*(X.prop+X.dada)/X.prop)}
+    else {sug='Mantener';cls='ok'}
+    return {...X,dias:X.dias.size,plantas,pctRec,pctDada,labs,sug,cls,plSug};
+  });
+  const ord={red:0,up:1,ok:2,nd:3};
+  out.sort((a,b)=>(ord[a.cls]-ord[b.cls])||((b.pctRec||0)-(a.pctRec||0))||wDisplay(a.w).localeCompare(wDisplay(b.w),'es'));
+  return out;
+}
+const capaH=h=>(Math.round(h*10)/10).toLocaleString('es-CL');
+const capaP=p=>p==null?'—':Math.round(p)+' %';
+const capaPl=n=>(+n||0).toLocaleString('es-CL');
+function capaLabNom(id){return id==='?'?'Sin labor':(String(id).startsWith('v1_')?'Labor antigua '+id.slice(3):id+' · '+laborLabel(+id,LABOR_V))}
+function buildCapaHTML(C,f,doc){
+  const col={red:['#FEF2F2','#B91C1C','🔻'],up:['#EFF6FF','#1D4ED8','🔺'],ok:['#ECFDF5','#047857','✅'],nd:['#F3F4F6','#6B7280','…']};
+  const grupos={};C.forEach(x=>{const k=PREDIOS[x.z].nombre+' · '+x.sub;(grupos[k]=grupos[k]||[]).push(x)});
+  const tarjetas=Object.entries(grupos).map(([g,L])=>{
+    const n=t=>L.filter(x=>x.cls===t).length;
+    return `<div style="margin:14px 0 6px;font-weight:700;font-size:14px">${dbEsc(g)} <span style="font-weight:400;font-size:12px;color:#6B7280">· ${L.length} encargados · 🔻 ${n('red')} reducir · 🔺 ${n('up')} pueden más · ✅ ${n('ok')} mantener</span></div>`+
+    L.map(x=>{const c=col[x.cls];
+      const labs=x.labs.slice(0,3).map(l=>`<b>${dbEsc(capaLabNom(l.id))}</b> ${capaH(l.rec)} h (${capaP(l.pct)} de esa labor)`).join(' · ');
+      return `<div style="background:#fff;border:1px solid #E5E7EB;border-left:5px solid ${c[1]};border-radius:10px;padding:9px 11px;margin-bottom:7px;font-size:12.5px;line-height:1.5">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b style="font-size:13.5px">${dbEsc(wDisplay(x.w))}</b>
+      <span style="background:${c[0]};color:${c[1]};border-radius:20px;padding:1px 9px;font-weight:700">${c[2]} ${x.sug}${x.plSug!=null?': '+capaPl(x.plantas)+' → '+capaPl(x.plSug)+' plantas':''}</span></div>
+      <div>🌱 ${x.plantas?capaPl(x.plantas)+' plantas':'sin plantas en la ficha'} · trabajó ${capaH(x.prop)} h en ${x.dias} días</div>
+      <div>🤝 <b>Recibió ${capaH(x.rec)} h de ayuda = ${capaP(x.pctRec)}</b> del trabajo de sus plantas${x.recEst?` <span style="color:#6B7280">(${capaH(x.recEst)} h sin labor indicada, repartidas estimadas)</span>`:''}</div>
+      ${labs?`<div style="color:#374151">Donde más lo ayudaron: ${labs}</div>`:''}
+      <div>🫱 Dio ${capaH(x.dada)} h de apoyo a otros = ${capaP(x.pctDada)} de su tiempo${Object.keys(x.dadaA).length?` <span style="color:#6B7280">(${Object.entries(x.dadaA).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>dbEsc(k)+' '+capaH(v)+' h').join(', ')})</span>`:''}</div>
+      </div>`}).join('');
+  }).join('');
+  const crit=`<div style="background:#FFFBEB;border:1px solid #FCD34D;border-radius:10px;padding:9px 12px;font-size:12px;line-height:1.55;color:#78350F;margin-bottom:6px">
+  <b>Cómo leerlo</b> (periodo ${fDMY(f.desde)} → ${fDMY(f.hasta)})<br>
+  • <b>% ayuda</b> = horas que otros trabajaron en sus plantas ÷ (sus horas + esas horas). Ej.: 25 % = una cuarta parte del trabajo de sus plantas la hicieron otros.<br>
+  • 🔻 <b>Reducir</b> si la ayuda supera el ${CAPA_UMBRAL} %. Plantas sugeridas = plantas × (100 % − % ayuda).<br>
+  • 🔺 <b>Puede llevar más</b> si dio más del ${CAPA_UMBRAL} % de su tiempo a otros y casi no recibió ayuda (menos de ${CAPA_SIN_AYUDA} %). Plantas sugeridas = plantas × (sus horas + horas dadas) ÷ sus horas.<br>
+  • ✅ <b>Mantener</b> en los demás casos. … <b>Sin datos</b> si trabajó menos de ${CAPA_MIN_H} h en el periodo.<br>
+  • Solo cuenta el apoyo que los subjefes registraron. Antes del 01-12-2026 el apoyo no indicaba la labor: esas horas se reparten entre las labores del día (estimado). Las sugerencias son un punto de partida para conversar, no una decisión automática.</div>`;
+  const body=crit+(tarjetas||'<div style="padding:16px;color:#6B7280">Sin encargados en esta selección.</div>');
+  if(!doc)return body;
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Capacidad por ayuda recibida</title></head><body style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#F8F5EF;color:#111827;max-width:860px;margin:0 auto;padding:14px"><h2 style="margin:0 0 8px">🤝 Capacidad por ayuda recibida · Los Arrayanes</h2>${body}</body></html>`;
+}
+async function capaPreparar(){
+  const desde=document.getElementById('capaDesde').value,hasta=document.getElementById('capaHasta').value;
+  const msg=document.getElementById('capaMsg');
+  if(!desde||!hasta||hasta<desde){toast('⚠️ Revisa las fechas Desde / Hasta');return null}
+  const v=document.getElementById('capaSel').value||'';const [z,sub]=v?v.split('|'):['',''];
+  msg.textContent='⏳ Leyendo registros del periodo (3 zonas)…';
+  const f={desde,hasta};let rz,ok=true;
+  try{rz=await fetchRegsZonas(f)}catch(e){ok=false;rz={};PRED_ORDER.forEach(p=>rz[p]=p===activePred?rCache.filter(r=>r.fecha>=desde&&r.fecha<=hasta):[])}
+  const C=calcCapaAyuda(rz,z?[z]:PRED_ORDER,sub||'');
+  msg.textContent=ok?'Actualizado '+progHora():'⚠️ Sin conexión: datos incompletos (solo últimos registros de la zona activa)';
+  capaUlt={C,f};return capaUlt;
+}
+async function capaRender(){
+  const view=document.getElementById('capaView');if(!view)return;
+  view.innerHTML='<div class="empty" style="padding:14px">⏳ Calculando…</div>';
+  try{const R=await capaPreparar();if(!R){view.innerHTML='';return}view.innerHTML=buildCapaHTML(R.C,R.f,false)}
+  catch(e){view.innerHTML='';document.getElementById('capaMsg').textContent='❌ Error: '+e.message}
+}
+async function capaDescargarHTML(){
+  const R=capaUlt||await capaPreparar();if(!R)return;
+  const blob=new Blob([buildCapaHTML(R.C,R.f,true)],{type:'text/html;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`Arrayanes_Capacidad_ayuda_${R.f.desde}_${R.f.hasta}.html`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+async function capaDescargarExcel(){
+  const R=capaUlt||await capaPreparar();if(!R)return;
+  const rows=[['Zona','Subjefe','Encargado','Plantas','Días trabajados','Horas propias','Horas de ayuda recibida','de ellas sin labor (estimadas)','% ayuda','Horas dadas a otros','% de su tiempo dado','Sugerencia','Plantas sugeridas']];
+  R.C.forEach(x=>rows.push([PREDIOS[x.z].nombre,x.sub,wDisplay(x.w),x.plantas,x.dias,+x.prop.toFixed(1),+x.rec.toFixed(1),+x.recEst.toFixed(1),x.pctRec==null?'':Math.round(x.pctRec),+x.dada.toFixed(1),x.pctDada==null?'':Math.round(x.pctDada),x.sug,x.plSug==null?'':x.plSug]));
+  const rl=[['Zona','Subjefe','Encargado','Labor','Horas propias en la labor','Horas de ayuda en la labor','% ayuda en la labor']];
+  R.C.forEach(x=>x.labs.forEach(l=>rl.push([PREDIOS[x.z].nombre,x.sub,wDisplay(x.w),capaLabNom(l.id),+l.prop.toFixed(1),+l.rec.toFixed(1),Math.round(l.pct)])));
+  const crit=[['Criterio'],['Periodo: '+fDMY(R.f.desde)+' a '+fDMY(R.f.hasta)],['% ayuda = horas de apoyo recibidas ÷ (horas propias + horas de apoyo).'],['Reducir: % ayuda > '+CAPA_UMBRAL+' %. Plantas sugeridas = plantas × (1 − % ayuda), redondeado a 100.'],['Puede llevar más: % dado a otros > '+CAPA_UMBRAL+' % y % ayuda < '+CAPA_SIN_AYUDA+' %. Plantas sugeridas = plantas × (horas propias + dadas) ÷ horas propias.'],['Mantener: resto. Sin datos suficientes: menos de '+CAPA_MIN_H+' h propias.'],['Apoyo antes del 01-12-2026 sin labor: se reparte entre las labores del día según sus horas (estimado).'],['Solo cuenta el apoyo registrado por los subjefes. No se consideran días ausente.']];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,aoaToSheet(rows),'Ayuda por encargado');
+  XLSX.utils.book_append_sheet(wb,aoaToSheet(rl),'Ayuda por labor');
+  XLSX.utils.book_append_sheet(wb,aoaToSheet(crit),'Criterios');
+  descargarXLSX(wb,`Arrayanes_Capacidad_ayuda_${R.f.desde}_${R.f.hasta}.xlsx`);
+}
+
 function aoaToSheet(rows){
   const ws=XLSX.utils.aoa_to_sheet(rows);
   // Calcular anchos automáticos
@@ -5062,7 +5255,7 @@ function showScr(name,btn){
   if(name==='ciclos')  renderCiclos();
   if(name==='config')  renderConfig();
   if(name==='prog')    {populateProgSubjefe();renderProg();}
-  if(name==='informes'){initInformes();avInitSel();avRender();}
+  if(name==='informes'){initInformes();avInitSel();avRender();capaInitSel();capaRender();}
   // Limpiar listener de programación al salir de esa pantalla
   if(name!=='prog'&&progListener){progListener();progListener=null;}
 }
