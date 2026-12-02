@@ -35,7 +35,7 @@ const FIREBASE_CONFIG = {
      poner el mismo valor en el archivo version.json
 ══════════════════════════════════════════ -->
 <script>
-const APP_V = '2026-12-01-2';
+const APP_V = '2026-12-02-1';
 
 function flAviso(msg){ try{ toast(msg) }catch(e){ alert(msg) } }
 
@@ -135,6 +135,15 @@ body{font-family:'Inter',sans-serif;background:var(--cream);color:var(--text);ma
 
 /* ── SCREENS ── */
 .screen{display:none;padding:0 14px 8px}.screen.active{display:block}
+/* 2026-12-02: pestaña Avance ancha en PC (el resto de la app sigue en formato teléfono) */
+@media (min-width:900px){
+  body.ancho{max-width:min(1600px,96vw)}
+  body.ancho .ctl-row{display:grid;grid-template-columns:minmax(240px,1fr) minmax(240px,1fr) minmax(300px,1.1fr);gap:14px;align-items:end}
+  body.ancho .ctl-row>*{margin:0!important}
+  body.ancho .capa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:8px}
+  body.ancho .capa-grid>div{margin:0!important}
+  body.ancho .toast{max-width:90vw}
+}
 
 /* ── LOADING ── */
 .loading-overlay{position:fixed;inset:0;background:rgba(26,46,31,.85);z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
@@ -495,6 +504,7 @@ select:focus,input:focus{border-color:var(--green)}
     <div class="card" style="padding:12px 14px">
       <div class="card-title">📅 Avance vs programación</div>
       <p style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px">Lo registrado cada día por encargado, comparado con la programación de la semana (mié → mar). Primor y Verano se miden por separado.</p>
+      <div class="ctl-row">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
         <button class="btn btn-secondary" id="avPrev" onclick="avMoverSemana(-1)" style="width:auto;padding:8px 14px;margin:0">‹</button>
         <div id="avSemLbl" style="flex:1;text-align:center;font-size:13px;font-weight:600"></div>
@@ -505,6 +515,7 @@ select:focus,input:focus{border-color:var(--green)}
         <button class="btn btn-secondary" onclick="generarInformeAvanceDiario()" style="font-size:11px;padding:8px;margin:0">📥 Descargar Excel</button>
         <button class="btn btn-secondary" onclick="generarInformeAvanceDiarioHTML()" style="font-size:11px;padding:8px;margin:0">📤 Descargar para compartir (HTML)</button>
       </div>
+      </div>
       <div id="avMsg" style="margin-top:8px;font-size:11px;color:var(--muted)"></div>
     </div>
     <div id="avView" style="margin:0 0 20px"></div>
@@ -512,6 +523,7 @@ select:focus,input:focus{border-color:var(--green)}
     <div class="card" style="padding:12px 14px">
       <div class="card-title">🤝 Capacidad: ayuda recibida por encargado</div>
       <p style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px">Cuánta ayuda recibió cada encargado, en qué labores, y cuánto ayudó él a otros. Sugiere reducir, mantener o aumentar sus plantas.</p>
+      <div class="ctl-row">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">
         <div><label>Desde</label><input type="date" id="capaDesde" onchange="capaRender()"></div>
         <div><label>Hasta</label><input type="date" id="capaHasta" onchange="capaRender()"></div>
@@ -520,6 +532,7 @@ select:focus,input:focus{border-color:var(--green)}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
         <button class="btn btn-secondary" onclick="capaDescargarExcel()" style="font-size:11px;padding:8px;margin:0">📥 Descargar Excel</button>
         <button class="btn btn-secondary" onclick="capaDescargarHTML()" style="font-size:11px;padding:8px;margin:0">📤 Descargar para compartir (HTML)</button>
+      </div>
       </div>
       <div id="capaMsg" style="margin-top:8px;font-size:11px;color:var(--muted)"></div>
     </div>
@@ -4725,6 +4738,8 @@ ${cards}
 
 // ── Pantalla "Avance" (2026-11-19): avance diario vs programación dentro de la app ──
 let avWeekOff=0,avTok=0;
+// Al cambiar el ancho de la ventana (PC) se recalcula la altura del avance
+window.addEventListener('resize',()=>{clearTimeout(window._avRz);window._avRz=setTimeout(()=>{const f=document.querySelector('#avView iframe');if(f&&f._ajustar)try{f._ajustar()}catch(e){}},200)});
 function avSemana(){
   const wed=avIsoMas(progMiercolesDe(todayIso),7*avWeekOff),tue=avIsoMas(wed,6);
   return {wed,tue,corte:tue<todayIso?tue:todayIso};
@@ -4756,7 +4771,7 @@ async function avRender(){
     const html=buildAvanceDiarioHTML(R,calcAvanceDiario(R));
     const fr=document.createElement('iframe');
     fr.style.cssText='width:100%;border:0;border-radius:14px;background:#F8F5EF;min-height:300px;display:block';
-    fr.onload=()=>{try{const h=()=>{fr.style.height=(fr.contentDocument.documentElement.scrollHeight+4)+'px'};h();setTimeout(h,300)}catch(e){fr.style.height='80vh'}};
+    fr.onload=()=>{try{const h=()=>{fr.style.height='300px';fr.style.height=(fr.contentDocument.documentElement.scrollHeight+4)+'px'};h();setTimeout(h,300);fr._ajustar=h}catch(e){fr.style.height='80vh'}};
     fr.srcdoc=html;
     view.innerHTML='';view.appendChild(fr);
     R.msg.textContent=R.sinRango.length?'⚠️ Sin conexión: datos incompletos de '+R.sinRango.join(', '):'Actualizado '+progHora();
@@ -4839,7 +4854,7 @@ function buildCapaHTML(C,f,doc){
   const grupos={};C.forEach(x=>{const k=PREDIOS[x.z].nombre+' · '+x.sub;(grupos[k]=grupos[k]||[]).push(x)});
   const tarjetas=Object.entries(grupos).map(([g,L])=>{
     const n=t=>L.filter(x=>x.cls===t).length;
-    return `<div style="margin:14px 0 6px;font-weight:700;font-size:14px">${dbEsc(g)} <span style="font-weight:400;font-size:12px;color:#6B7280">· ${L.length} encargados · 🔻 ${n('red')} reducir · 🔺 ${n('up')} pueden más · ✅ ${n('ok')} mantener</span></div>`+
+    return `<div style="margin:14px 0 6px;font-weight:700;font-size:14px">${dbEsc(g)} <span style="font-weight:400;font-size:12px;color:#6B7280">· ${L.length} encargados · 🔻 ${n('red')} reducir · 🔺 ${n('up')} pueden más · ✅ ${n('ok')} mantener</span></div><div class="capa-grid">`+
     L.map(x=>{const c=col[x.cls];
       const labs=x.labs.slice(0,3).map(l=>`<b>${dbEsc(capaLabNom(l.id))}</b> ${capaH(l.rec)} h (${capaP(l.pct)} de esa labor)`).join(' · ');
       return `<div style="background:#fff;border:1px solid #E5E7EB;border-left:5px solid ${c[1]};border-radius:10px;padding:9px 11px;margin-bottom:7px;font-size:12.5px;line-height:1.5">
@@ -4849,7 +4864,7 @@ function buildCapaHTML(C,f,doc){
       <div>🤝 <b>Recibió ${capaH(x.rec)} h de ayuda = ${capaP(x.pctRec)}</b> del trabajo de sus plantas${x.recEst?` <span style="color:#6B7280">(${capaH(x.recEst)} h sin labor indicada, repartidas estimadas)</span>`:''}</div>
       ${labs?`<div style="color:#374151">Donde más lo ayudaron: ${labs}</div>`:''}
       <div>🫱 Dio ${capaH(x.dada)} h de apoyo a otros = ${capaP(x.pctDada)} de su tiempo${Object.keys(x.dadaA).length?` <span style="color:#6B7280">(${Object.entries(x.dadaA).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>dbEsc(k)+' '+capaH(v)+' h').join(', ')})</span>`:''}</div>
-      </div>`}).join('');
+      </div>`}).join('')+'</div>';
   }).join('');
   const crit=`<div style="background:#FFFBEB;border:1px solid #FCD34D;border-radius:10px;padding:9px 12px;font-size:12px;line-height:1.55;color:#78350F;margin-bottom:6px">
   <b>Cómo leerlo</b> (periodo ${fDMY(f.desde)} → ${fDMY(f.hasta)})<br>
@@ -4860,7 +4875,7 @@ function buildCapaHTML(C,f,doc){
   • Solo cuenta el apoyo que los subjefes registraron. Antes del 01-12-2026 el apoyo no indicaba la labor: esas horas se reparten entre las labores del día (estimado). Las sugerencias son un punto de partida para conversar, no una decisión automática.</div>`;
   const body=crit+(tarjetas||'<div style="padding:16px;color:#6B7280">Sin encargados en esta selección.</div>');
   if(!doc)return body;
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Capacidad por ayuda recibida</title></head><body style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#F8F5EF;color:#111827;max-width:860px;margin:0 auto;padding:14px"><h2 style="margin:0 0 8px">🤝 Capacidad por ayuda recibida · Los Arrayanes</h2>${body}</body></html>`;
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Capacidad por ayuda recibida</title></head><style>@media (min-width:900px){.capa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:8px}.capa-grid>div{margin:0!important}}</style><body style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#F8F5EF;color:#111827;max-width:1500px;margin:0 auto;padding:14px"><h2 style="margin:0 0 8px">🤝 Capacidad por ayuda recibida · Los Arrayanes</h2>${body}</body></html>`;
 }
 async function capaPreparar(){
   const desde=document.getElementById('capaDesde').value,hasta=document.getElementById('capaHasta').value;
@@ -5250,6 +5265,7 @@ function showScr(name,btn){
   document.querySelectorAll('.nb').forEach(b=>b.classList.remove('active'));
   document.getElementById('screen-'+name).classList.add('active');
   if(btn)btn.classList.add('active');
+  document.body.classList.toggle('ancho',name==='informes');
   renderCtx();
   if(name==='avance')  renderAvance();
   if(name==='ciclos')  renderCiclos();
