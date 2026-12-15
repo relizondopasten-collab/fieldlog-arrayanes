@@ -35,7 +35,7 @@ const FIREBASE_CONFIG = {
      poner el mismo valor en el archivo version.json
 ══════════════════════════════════════════ -->
 <script>
-const APP_V = '2026-12-15-1';
+const APP_V = '2026-12-15-2';
 
 function flAviso(msg){ try{ toast(msg) }catch(e){ alert(msg) } }
 
@@ -4952,6 +4952,8 @@ async function capaDescargarExcel(){
 //  • Solo se informan pasadas que empiezan dentro del periodo (se leen T90_LOOKBACK días antes para no
 //    cortar una pasada que venía de antes).
 // Días hábiles = lunes a sábado (no cuenta domingos), incluye el día de inicio y el del 90 %.
+// Cruce con ayuda (2026-12-15-2): % ayuda = horas de ayuda ÷ (propias + ayuda) en esa labor hasta el 90 %.
+// Días estimados sin ayuda = días hábiles × (propias + ayuda) ÷ propias (supone mismas horas diarias).
 const T90_META=0.9,T90_CIERRE=2,T90_PAUSA=6,T90_LOOKBACK=30,T90_TOL=1.25,T90_MIN_REF=3;
 let t90Ult=null;
 function t90Habiles(a,b){ // días lun–sáb entre a y b, ambos incluidos
@@ -5038,7 +5040,10 @@ function calcT90(rz,zonas,subF,f){
     const ok=x.ps.filter(p=>p.d90).sort((a,b)=>a.ini.localeCompare(b.ini));
     return {...x,n:x.ps.length,n90:ok.length,nInt:x.ps.filter(p=>p.estado==='Interrumpida').length,nCurso:x.ps.filter(p=>p.estado==='En curso').length,
       dProm:prom(ok.map(p=>p.dHab)),dMin:ok.length?Math.min(...ok.map(p=>p.dHab)):null,dMax:ok.length?Math.max(...ok.map(p=>p.dHab)):null,
-      hProm:prom(ok.map(p=>p.h90)),apProm:prom(ok.map(p=>p.ap90)),hMil:prom(ok.map(p=>p.hMil).filter(v=>v!=null)),ult:ok[ok.length-1]||null};
+      hProm:prom(ok.map(p=>p.h90)),apProm:prom(ok.map(p=>p.ap90)),hMil:prom(ok.map(p=>p.hMil).filter(v=>v!=null)),ult:ok[ok.length-1]||null,
+      pctAy:(()=>{const a=ok.reduce((s,p)=>s+p.ap90,0),t=ok.reduce((s,p)=>s+p.h90+p.ap90,0);return t>0?a/t*100:null})(),
+      hMilTot:prom(ok.filter(p=>p.plantas).map(p=>(p.h90+p.ap90)/(p.plantas*T90_META/1000))),
+      dSolo:prom(ok.filter(p=>p.h90>0).map(p=>p.dHab*(p.h90+p.ap90)/p.h90))};
   });
   // por labor (y época): referencia = mediana de los promedios de días de los encargados (≥3 encargados)
   const L={};
@@ -5048,6 +5053,16 @@ function calcT90(rz,zonas,subF,f){
     l.ref=con.length>=T90_MIN_REF?med(con.map(x=>x.dProm)):null;
     l.refH=con.length>=T90_MIN_REF?med(con.map(x=>x.hMil).filter(v=>v!=null)):null;
     l.n90=l.filas.reduce((s,x)=>s+x.n90,0);
+    const conS=l.filas.filter(x=>x.dSolo!=null);l.refSolo=conS.length>=T90_MIN_REF?med(conS.map(x=>x.dSolo)):null;
+    l.filas.forEach(x=>{
+      if(x.dProm==null){x.cru='nd';return}if(l.ref==null){x.cru='sr';return}
+      const conAy=(x.pctAy||0)>CAPA_UMBRAL,lento=x.dProm>l.ref*T90_TOL;
+      if(conAy&&lento)x.cru='lentoAy';
+      else if(conAy&&l.refSolo!=null&&x.dSolo>l.refSolo*T90_TOL)x.cru='depAy';
+      else if((x.pctAy||0)<CAPA_SIN_AYUDA&&x.dProm<=l.ref+1e-9)x.cru='rapSolo';
+      else if(!conAy&&lento)x.cru='lentoSolo';
+      else x.cru='normal';
+    });
     l.filas.forEach(x=>{x.ref=l.ref;x.cls=x.dProm==null?'nd':l.ref==null?'sr':x.dProm<=l.ref+1e-9?'ok':x.dProm<=l.ref*T90_TOL?'mid':'bad'});
     l.filas.sort((a,b)=>(a.dProm==null)-(b.dProm==null)||(a.dProm||0)-(b.dProm||0)||wDisplay(a.w).localeCompare(wDisplay(b.w),'es'));
     return l;
@@ -5056,6 +5071,9 @@ function calcT90(rz,zonas,subF,f){
 }
 const t90D=v=>v==null?'—':(Math.round(v*10)/10).toLocaleString('es-CL');
 function t90LabNom(l){return (String(l.k).startsWith('v1_')?'Labor antigua '+String(l.k).slice(3):l.k+' · '+l.desc)+(l.cicloId?` · ${TICONS[l.cicloTemporada]||''} ${avEpTxt(l)}`:'')}
+const T90_CRU={lentoAy:['🔻','Lento aun con ayuda','#FEF2F2','#B91C1C'],depAy:['🤝','Depende de la ayuda','#FFF7ED','#C2410C'],
+  rapSolo:['🔺','Rápido sin ayuda','#EFF6FF','#1D4ED8'],lentoSolo:['⚠️','Lento sin ayuda','#FFFBEB','#B45309'],normal:['✅','Normal','#ECFDF5','#047857'],
+  sr:['…','Sin referencia','#F3F4F6','#6B7280'],nd:['…','Sin pasadas al 90 %','#F3F4F6','#9CA3AF']};
 function buildT90HTML(T,f,doc,labF){
   const col={ok:['#ECFDF5','#047857'],mid:['#FFFBEB','#B45309'],bad:['#FEF2F2','#B91C1C'],sr:['#F3F4F6','#374151'],nd:['#F3F4F6','#9CA3AF']};
   const labs=labF?T.labs.filter(l=>l.k+'|'+(l.cicloId||'')===labF):T.labs;
@@ -5068,20 +5086,24 @@ function buildT90HTML(T,f,doc,labF){
       <td ${td}>${capaPl(x.plantas)} <span style="color:#6B7280">(${x.M} mesas)</span></td>
       <td ${td}>${x.n90} de ${x.n}${extra?`<div style="font-size:11px;color:#6B7280">${extra}</div>`:''}</td>
       <td ${td}><span style="background:${c[0]};color:${c[1]};border-radius:20px;padding:1px 9px;font-weight:700">${t90D(x.dProm)} ${x.dProm===1?'día':'días'}</span>${x.n90>1?`<div style="font-size:11px;color:#6B7280">rango ${x.dMin}–${x.dMax}</div>`:''}</td>
-      <td ${td}>${t90D(x.hProm)} h${x.apProm>0?`<div style="font-size:11px;color:#6B7280">+ ${t90D(x.apProm)} h de ayuda</div>`:''}</td>
-      <td ${td}>${t90D(x.hMil)}</td>
+      <td ${td}>${t90D(x.hProm)} h</td>
+      <td ${td}>${x.apProm>0?`<b>${t90D(x.apProm)} h</b> = ${capaP(x.pctAy)}`:'0 h'}${x.apProm>0&&x.dSolo!=null?`<div style="font-size:11px;color:#6B7280">solo, ≈${t90D(x.dSolo)} días</div>`:''}</td>
+      <td ${td}>${t90D(x.hMil)}${x.apProm>0?`<div style="font-size:11px;color:#6B7280">${t90D(x.hMilTot)} con ayuda</div>`:''}</td>
+      <td ${td}>${(c2=>`<span style="background:${c2[2]};color:${c2[3]};border-radius:20px;padding:1px 9px;font-weight:700">${c2[0]} ${c2[1]}</span>`)(T90_CRU[x.cru])}</td>
       <td ${td}>${u?`${fDMY(u.ini).slice(0,5)} → ${fDMY(u.d90).slice(0,5)} (${u.dHab} d)`:'—'}</td></tr>`}).join('');
     const ref=l.ref!=null?`referencia (mediana): <b>${t90D(l.ref)} días</b>${l.refH!=null?` · ${t90D(l.refH)} h por 1.000 plantas`:''}`:`menos de ${T90_MIN_REF} encargados con pasadas al 90 %: sin referencia`;
     return `<details ${i===0||labF?'open':''} style="background:#fff;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:8px;padding:8px 11px">
-      <summary style="cursor:pointer;font-weight:700;font-size:13.5px">${dbEsc(t90LabNom(l))} <span style="font-weight:400;font-size:12px;color:#6B7280">· ${l.filas.length} encargados · ${l.n90} pasada${l.n90===1?'':'s'} al 90 % · ${ref}</span></summary>
+      <summary style="cursor:pointer;font-weight:700;font-size:13.5px">${dbEsc(t90LabNom(l))} <span style="font-weight:400;font-size:12px;color:#6B7280">· ${l.filas.length} encargados · ${l.n90} pasada${l.n90===1?'':'s'} al 90 % · ${ref}${(()=>{const n=k=>l.filas.filter(x=>x.cru===k).length;return l.ref!=null?`<br>🔻 ${n('lentoAy')} lentos aun con ayuda · 🤝 ${n('depAy')} dependen de la ayuda · ⚠️ ${n('lentoSolo')} lentos sin ayuda · 🔺 ${n('rapSolo')} rápidos sin ayuda`:''})()}</span></summary>
       <div style="overflow-x:auto;margin-top:6px"><table style="border-collapse:collapse;width:100%;font-size:12.5px">
-      <tr><th ${th}>Encargado</th><th ${th}>Plantas</th><th ${th}>Pasadas al 90 %</th><th ${th}>Días hábiles al 90 % (prom.)</th><th ${th}>Horas propias al 90 % (prom.)</th><th ${th}>h por 1.000 plantas</th><th ${th}>Última pasada</th></tr>${rows}</table></div></details>`;
+      <tr><th ${th}>Encargado</th><th ${th}>Plantas</th><th ${th}>Pasadas al 90 %</th><th ${th}>Días hábiles al 90 % (prom.)</th><th ${th}>Horas propias al 90 % (prom.)</th><th ${th}>Ayuda recibida en la labor (prom.)</th><th ${th}>h propias por 1.000 plantas</th><th ${th}>Tiempo × ayuda</th><th ${th}>Última pasada</th></tr>${rows}</table></div></details>`;
   }).join('');
   const crit=`<div style="background:#FFFBEB;border:1px solid #FCD34D;border-radius:10px;padding:9px 12px;font-size:12px;line-height:1.55;color:#78350F;margin-bottom:8px">
   <b>Cómo leerlo</b> (pasadas que empezaron entre ${fDMY(f.desde)} y ${fDMY(f.hasta)})<br>
   • <b>Pasada</b> = una vuelta completa por las plantas del encargado. Labores repetitivas (envoltura, desbrote…) tienen varias: cada una se mide <b>desde el día en que vuelve a registrar la labor</b>.<br>
   • <b>Días hábiles al 90 %</b> = días lunes a sábado desde el inicio de la pasada hasta el día en que sus mesas registradas suman el 90 % de sus mesas (plantas ÷ ${plantasPorMesa()}). Cuenta el día de inicio y el del 90 %.<br>
-  • <b>Horas propias</b> = horas que él registró en esa labor hasta llegar al 90 %; la ayuda que recibió en esa labor se muestra aparte. <b>h por 1.000 plantas</b> permite comparar encargados con distinta cantidad de plantas.<br>
+  • <b>Horas propias</b> = horas que él registró en esa labor hasta llegar al 90 %. <b>h por 1.000 plantas</b> permite comparar encargados con distinta cantidad de plantas.<br>
+  • <b>Ayuda recibida</b> = horas de apoyo registradas en esa labor dentro de la pasada, hasta el 90 %; el % es sobre el trabajo total (propias + ayuda). <b>Solo, ≈N días</b> = estimación de cuánto habría demorado sin ayuda (días × (propias + ayuda) ÷ propias, suponiendo las mismas horas diarias).<br>
+  • <b>Tiempo × ayuda</b>: 🔻 <b>Lento aun con ayuda</b> (más de ${CAPA_UMBRAL} % de ayuda y más de ${Math.round((T90_TOL-1)*100)} % sobre la mediana de días) · 🤝 <b>Depende de la ayuda</b> (más de ${CAPA_UMBRAL} % de ayuda y, sin ella, estaría más de ${Math.round((T90_TOL-1)*100)} % sobre la mediana) · ⚠️ <b>Lento sin ayuda</b> (no recibió ayuda importante y va lento: revisar carga o apoyo) · 🔺 <b>Rápido sin ayuda</b> (menos de ${CAPA_SIN_AYUDA} % de ayuda y en la mediana o más rápido) · ✅ <b>Normal</b>.<br>
   • Color frente a la mediana de los encargados en esa labor: <span style="color:#047857;font-weight:700">verde</span> igual o más rápido · <span style="color:#B45309;font-weight:700">naranjo</span> hasta ${Math.round((T90_TOL-1)*100)} % más lento · <span style="color:#B91C1C;font-weight:700">rojo</span> más lento que eso.<br>
   • Una pasada se cierra al llegar al 100 %. Ya pasado el 90 %, empieza una pasada nueva si deja ${T90_CIERRE} o más días hábiles sin registrar la labor, o si un día registra más mesas de las que le faltaban (se entiende que partió otra vuelta). <b>Interrumpida</b>: estuvo ${T90_PAUSA} días hábiles o más sin registrarla antes del 90 %. <b>En curso</b>: aún no llega al 90 %.<br>
   • Solo registros en la zona de su subjefe (no cuenta lo hecho prestado en otra zona), separado por época. No cuenta días ausente; si lo reemplazaron, esas mesas quedaron a nombre del reemplazante y la pasada se ve más lenta. Supone que cada pasada recorre todas sus plantas.</div>`;
@@ -5131,11 +5153,11 @@ async function t90DescargarExcel(){
   const R=await t90Vigente();if(!R)return;
   const r2=v=>v==null?'':Math.round(v*10)/10;
   const ep=x=>x.cicloId?avEpTxt(x):'';
-  const res=[['Zona','Subjefe','Encargado','Plantas','Mesas','Labor','Época','Pasadas','Pasadas al 90 %','En curso','Interrumpidas','Días hábiles al 90 % (prom.)','Mín','Máx','Referencia labor (mediana días)','Horas propias al 90 % (prom.)','Horas de ayuda al 90 % (prom.)','h por 1.000 plantas','Comparación']];
+  const res=[['Zona','Subjefe','Encargado','Plantas','Mesas','Labor','Época','Pasadas','Pasadas al 90 %','En curso','Interrumpidas','Días hábiles al 90 % (prom.)','Mín','Máx','Referencia labor (mediana días)','Horas propias al 90 % (prom.)','Horas de ayuda al 90 % (prom.)','% ayuda en la labor','Días estimados sin ayuda (prom.)','h propias por 1.000 plantas','h totales (con ayuda) por 1.000 plantas','Comparación de días','Tiempo × ayuda']];
   const cmp={ok:'Igual o más rápido que la mediana',mid:'Hasta '+Math.round((T90_TOL-1)*100)+' % más lento',bad:'Más lento',sr:'Sin referencia (<'+T90_MIN_REF+' encargados)',nd:'Sin pasadas al 90 %'};
-  R.T.labs.forEach(l=>l.filas.forEach(x=>res.push([PREDIOS[x.z].nombre,x.sub,wDisplay(x.w),x.plantas,x.M,t90LabNom({k:x.k,desc:x.desc}),ep(x),x.n,x.n90,x.nCurso,x.nInt,r2(x.dProm),x.dMin==null?'':x.dMin,x.dMax==null?'':x.dMax,r2(x.ref),r2(x.hProm),r2(x.apProm),r2(x.hMil),cmp[x.cls]])));
-  const ps=[['Zona','Subjefe','Encargado','Plantas','Mesas','Labor','Época','Inicio','Día al 90 %','Días hábiles al 90 %','Días con registro al 90 %','Horas propias al 90 %','Horas de ayuda al 90 %','Días ausente en la pasada','Último registro','Mesas registradas en la pasada','% de sus mesas','Estado']];
-  R.T.pasadas.forEach(p=>ps.push([PREDIOS[p.z].nombre,p.sub,wDisplay(p.w),p.plantas,p.M,t90LabNom({k:p.k,desc:p.desc}),ep(p),fDMY(p.ini),p.d90?fDMY(p.d90):'',p.d90?p.dHab:'',p.d90?p.n90:'',p.d90?r2(p.h90):'',p.d90?r2(p.ap90):'',p.d90?p.aus:'',fDMY(p.ult),r2(p.cum),Math.round(p.cum/p.M*100),p.estado]));
+  R.T.labs.forEach(l=>l.filas.forEach(x=>res.push([PREDIOS[x.z].nombre,x.sub,wDisplay(x.w),x.plantas,x.M,t90LabNom({k:x.k,desc:x.desc}),ep(x),x.n,x.n90,x.nCurso,x.nInt,r2(x.dProm),x.dMin==null?'':x.dMin,x.dMax==null?'':x.dMax,r2(x.ref),r2(x.hProm),r2(x.apProm),x.pctAy==null?'':Math.round(x.pctAy),r2(x.dSolo),r2(x.hMil),r2(x.hMilTot),cmp[x.cls],T90_CRU[x.cru][1]])));
+  const ps=[['Zona','Subjefe','Encargado','Plantas','Mesas','Labor','Época','Inicio','Día al 90 %','Días hábiles al 90 %','Días con registro al 90 %','Horas propias al 90 %','Horas de ayuda al 90 %','% ayuda','Días ausente en la pasada','Último registro','Mesas registradas en la pasada','% de sus mesas','Estado']];
+  R.T.pasadas.forEach(p=>ps.push([PREDIOS[p.z].nombre,p.sub,wDisplay(p.w),p.plantas,p.M,t90LabNom({k:p.k,desc:p.desc}),ep(p),fDMY(p.ini),p.d90?fDMY(p.d90):'',p.d90?p.dHab:'',p.d90?p.n90:'',p.d90?r2(p.h90):'',p.d90?r2(p.ap90):'',p.d90&&(p.h90+p.ap90)>0?Math.round(p.ap90/(p.h90+p.ap90)*100):'',p.d90?p.aus:'',fDMY(p.ult),r2(p.cum),Math.round(p.cum/p.M*100),p.estado]));
   const crit=[['Criterio'],['Pasadas que empezaron entre '+fDMY(R.f.desde)+' y '+fDMY(R.f.hasta)+' (se leen '+T90_LOOKBACK+' días antes para no cortar pasadas que venían de antes).'],
     ['Mesas del encargado = plantas de la ficha ÷ '+plantasPorMesa()+' plantas por mesa. Meta = '+Math.round(T90_META*100)+' % de sus mesas.'],
     ['Pasada: empieza el primer día que registra mesas en la labor; se cierra al llegar al 100 %; ya pasado el 90 %, empieza una pasada nueva si deja '+T90_CIERRE+' o más días hábiles sin registrarla, o si un día registra más mesas de las que le faltaban para el 100 % (+10 % de holgura).'],
@@ -5144,6 +5166,8 @@ async function t90DescargarExcel(){
     ['Horas propias = horas del encargado en esa labor hasta el 90 %. Horas de ayuda = apoyo registrado en esa labor (antes del 01-12-2026 sin labor: repartido por horas del día, estimado).'],
     ['Referencia = mediana de los promedios de los encargados de la selección en esa labor y época (mínimo '+T90_MIN_REF+' encargados). Naranjo hasta '+Math.round((T90_TOL-1)*100)+' % sobre la mediana.'],
     ['Solo registros en la zona de su subjefe; separado por época (cicloId). Días ausente no cuentan; si hubo reemplazo, esas mesas quedan a nombre del reemplazante.'],
+    ['% ayuda = horas de ayuda en la labor ÷ (horas propias + ayuda), hasta el 90 %. Días estimados sin ayuda = días hábiles × (propias + ayuda) ÷ propias (supone las mismas horas por día).'],
+    ['Tiempo × ayuda: Lento aun con ayuda = ayuda > '+CAPA_UMBRAL+' % y días > mediana × '+T90_TOL+'. Depende de la ayuda = ayuda > '+CAPA_UMBRAL+' % y días estimados sin ayuda > mediana de esos días × '+T90_TOL+'. Rápido sin ayuda = ayuda < '+CAPA_SIN_AYUDA+' % y días ≤ mediana. Lento sin ayuda = ayuda ≤ '+CAPA_UMBRAL+' % y días > mediana × '+T90_TOL+'. Normal: resto.'],
     ['Supuesto: cada pasada recorre todas las plantas del encargado (si una labor se hace solo en parte de las mesas, nunca llegará al 90 %).']];
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,aoaToSheet(res),'Tiempo al 90% por labor');
