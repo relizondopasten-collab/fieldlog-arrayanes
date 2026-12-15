@@ -35,7 +35,7 @@ const FIREBASE_CONFIG = {
      poner el mismo valor en el archivo version.json
 ══════════════════════════════════════════ -->
 <script>
-const APP_V = '2026-12-02-1';
+const APP_V = '2026-12-15-1';
 
 function flAviso(msg){ try{ toast(msg) }catch(e){ alert(msg) } }
 
@@ -537,6 +537,28 @@ select:focus,input:focus{border-color:var(--green)}
       <div id="capaMsg" style="margin-top:8px;font-size:11px;color:var(--muted)"></div>
     </div>
     <div id="capaView" style="margin:0 0 20px"></div>
+    <!-- 2026-12-15: tiempo de cada encargado para completar el 90 % de sus plantas, por labor y pasada -->
+    <div class="card" style="padding:12px 14px">
+      <div class="card-title">⏱️ Tiempo para completar el 90 % de sus plantas</div>
+      <p style="font-size:12px;color:var(--muted);line-height:1.5;margin-bottom:10px">Cuántos días y horas demora cada encargado en registrar el 90 % de sus mesas en cada labor. Las labores repetitivas (envoltura, desbrote…) se miden por pasada, desde cada nuevo inicio.</p>
+      <div class="ctl-row">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px">
+        <div><label>Inicio de pasadas desde</label><input type="date" id="t90Desde"></div>
+        <div><label>Hasta</label><input type="date" id="t90Hasta"></div>
+      </div>
+      <div>
+        <div class="form-row" style="margin-bottom:6px"><label>Zona / subjefe</label><select id="t90Sel"></select></div>
+        <div class="form-row" style="margin-bottom:10px"><label>Labor</label><select id="t90Lab" onchange="t90Pintar()"><option value="">— Todas las labores —</option></select></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        <button class="btn btn-primary" onclick="t90Render()" style="font-size:12px;padding:8px;margin:0;grid-column:span 2">▶ Calcular</button>
+        <button class="btn btn-secondary" onclick="t90DescargarExcel()" style="font-size:11px;padding:8px;margin:0">📥 Descargar Excel</button>
+        <button class="btn btn-secondary" onclick="t90DescargarHTML()" style="font-size:11px;padding:8px;margin:0">📤 Descargar para compartir (HTML)</button>
+      </div>
+      </div>
+      <div id="t90Msg" style="margin-top:8px;font-size:11px;color:var(--muted)">Elige el periodo y presiona Calcular (lee los registros del periodo + 30 días antes).</div>
+    </div>
+    <div id="t90View" style="margin:0 0 20px"></div>
     <!-- Informes anteriores: escondidos (no borrados) para reactivarlos más adelante -->
     <div id="infOtros" style="display:none">
     <div class="card" style="padding:12px 14px">
@@ -4915,6 +4937,220 @@ async function capaDescargarExcel(){
   descargarXLSX(wb,`Arrayanes_Capacidad_ayuda_${R.f.desde}_${R.f.hasta}.xlsx`);
 }
 
+// ── Tiempo para completar el 90 % de sus plantas, por labor (2026-12-15) ──
+// Pedido de Rafael: cuánto demora cada encargado en llegar al 90 % de sus plantas en cada labor.
+// Labores repetitivas (envoltura, desbrote…) se hacen en varias PASADAS: cada pasada parte cuando
+// el encargado vuelve a registrar la labor y se mide desde ese inicio.
+// Mesas del encargado (M) = plantas de la ficha ÷ plantas por mesa. Meta = 90 % de M.
+// Reglas de pasada (por encargado × labor × época, solo registros en la zona de su subjefe, sin ausentes):
+//  • Empieza el primer día que registra mesas en la labor (sin pasada abierta).
+//  • Se suman mesas, horas y horas de ayuda en esa labor día a día.
+//  • Se cierra al llegar al 100 % de M; o, ya pasado el 90 %, si vuelve a registrarla después de
+//    T90_CIERRE o más días hábiles sin hacerlo, o si un día registra más mesas de las que le faltaban
+//    para el 100 % (+10 % de holgura): ese día empieza una pasada nueva.
+//  • Si antes del 90 % pasa más de T90_PAUSA días hábiles sin registrarla: "interrumpida" (no llegó al 90 %).
+//  • Solo se informan pasadas que empiezan dentro del periodo (se leen T90_LOOKBACK días antes para no
+//    cortar una pasada que venía de antes).
+// Días hábiles = lunes a sábado (no cuenta domingos), incluye el día de inicio y el del 90 %.
+const T90_META=0.9,T90_CIERRE=2,T90_PAUSA=6,T90_LOOKBACK=30,T90_TOL=1.25,T90_MIN_REF=3;
+let t90Ult=null;
+function t90Habiles(a,b){ // días lun–sáb entre a y b, ambos incluidos
+  if(!a||!b||b<a)return 0;let n=0;const d=new Date(a+'T12:00:00'),e=new Date(b+'T12:00:00');
+  while(d<=e){if(d.getDay()!==0)n++;d.setDate(d.getDate()+1)}return n;
+}
+function t90InitSel(){
+  const sel=document.getElementById('t90Sel');if(!sel)return;
+  const cur=sel.value;
+  sel.innerHTML='<option value="">— Todas las zonas —</option>'+PRED_ORDER.map(z=>(PREDIOS[z].subjefes||[]).map(sub=>
+    `<option value="${z}|${dbEsc(sub)}">${dbEsc(PREDIOS[z].nombre)} · ${dbEsc(sub)}</option>`).join('')).join('');
+  if(cur&&[...sel.options].some(o=>o.value===cur))sel.value=cur;
+  const d=document.getElementById('t90Desde'),h=document.getElementById('t90Hasta');
+  if(h&&!h.value)h.value=todayIso;
+  if(d&&!d.value)d.value=avIsoMas(todayIso,-55);
+}
+// rz: {z:[registros desde (desde − lookback) hasta hasta]}
+function calcT90(rz,zonas,subF,f){
+  const ws=[];
+  zonas.forEach(z=>encargadosZona(z).forEach(w=>{if((!subF||nSub(w.subjefe)===nSub(subF))&&!ws.some(x=>x.w.id===w.id))ws.push({w,z})}));
+  const pasadas=[];
+  ws.forEach(({w,z})=>{
+    const M=mesasAsignadas(w);if(!M)return;
+    const meta=M*T90_META;
+    // días por labor × época
+    const G={},ausDias=new Set();
+    (rz[z]||[]).forEach(r=>{
+      if(r.workerId!==w.id)return;
+      if(r.ausente){ausDias.add(r.fecha);return}
+      const lv=recLV(r);
+      const lines=(r.labores||[]).map(l=>({k:avKey(normLaborId(l.laborId,lv)),cod:l.laborId,lv,m:+l.mesas||0,h:+l.horas||0}));
+      const totH=lines.reduce((s,l)=>s+l.h,0);
+      const ap={};(r.apoyos||[]).forEach(a=>{const h=+a.horas||0;if(!h)return;
+        if(a.laborId!=null&&a.laborId!==''){const k=avKey(a.laborId);ap[k]=(ap[k]||0)+h;return}
+        lines.forEach(l=>{ap[l.k]=(ap[l.k]||0)+(totH>0?h*l.h/totH:h/lines.length)})});
+      lines.forEach(l=>{
+        if(!(l.m>0||l.h>0))return;
+        const gk=l.k+'|'+(r.cicloId||'');
+        const g=G[gk]||(G[gk]={k:l.k,cod:l.cod,lv:l.lv,cicloId:r.cicloId||null,cicloTemporada:r.cicloTemporada||null,cicloSector:r.cicloSector||null,dias:{}});
+        const d=g.dias[r.fecha]||(g.dias[r.fecha]={m:0,h:0,ap:0});
+        d.m+=l.m;d.h+=l.h;
+      });
+      Object.entries(ap).forEach(([k,h])=>{const gk=k+'|'+(r.cicloId||'');const g=G[gk];if(g&&g.dias[r.fecha])g.dias[r.fecha].ap+=h});
+    });
+    Object.values(G).forEach(g=>{
+      const fechas=Object.keys(g.dias).sort();
+      let P=null;
+      const cerrar=(estado)=>{if(P){P.estado=P.d90?(P.cum>=M?'Completa':'Llegó al 90 %'):estado;pasadas.push(P);P=null}};
+      fechas.forEach(fe=>{
+        const D=g.dias[fe];
+        if(P){
+          const gap=t90Habiles(P.ult,fe)-2; // días hábiles sin registrar entre medio
+          // ya pasado el 90 %: pausa, o un día con más mesas de las que le faltaban (+10 % de holgura) = empezó otra pasada
+          if(P.d90&&(gap>=T90_CIERRE||D.m>(M-P.cum)+Math.max(1,M*0.1)))cerrar();
+          else if(!P.d90&&gap>=T90_PAUSA)cerrar('Interrumpida');
+        }
+        if(!P){if(!(D.m>0))return;
+          P={w,z,sub:w.subjefe,M,plantas:+w.plantas||0,k:g.k,cod:g.cod,lv:g.lv,cicloId:g.cicloId,cicloTemporada:g.cicloTemporada,cicloSector:g.cicloSector,
+            ini:fe,ult:fe,cum:0,h:0,ap:0,nDias:0,d90:null,h90:null,ap90:null,n90:null,cum90:null,aus:0}}
+        P.cum+=D.m;P.h+=D.h;P.ap+=D.ap;P.nDias++;P.ult=fe;
+        if(!P.d90&&P.cum>=meta-1e-9){P.d90=fe;P.h90=P.h;P.ap90=P.ap;P.n90=P.nDias;P.cum90=P.cum}
+        if(P.cum>=M-1e-9)cerrar();
+      });
+      if(P){P.estado=P.d90?(P.cum>=M?'Completa':'Llegó al 90 %'):((t90Habiles(P.ult,f.hasta)-2)<T90_PAUSA?'En curso':'Interrumpida');pasadas.push(P);P=null}
+    });
+    pasadas.forEach(p=>{if(p.w===w&&p.d90){let n=0;ausDias.forEach(d=>{if(d>=p.ini&&d<=p.d90)n++});p.aus=n}});
+  });
+  // solo pasadas que empiezan en el periodo
+  const P=pasadas.filter(p=>p.ini>=f.desde&&p.ini<=f.hasta);
+  P.forEach(p=>{
+    if(p.d90){p.dHab=t90Habiles(p.ini,p.d90);p.hMil=p.plantas?p.h90/(p.plantas*T90_META/1000):null}
+    const info=laborInfo(+p.cod,p.lv);p.desc=info?info.d:'(labor '+p.cod+')';
+  });
+  // resumen encargado × labor × época
+  const R={};
+  P.forEach(p=>{
+    const key=p.w.id+'|'+p.k+'|'+(p.cicloId||'');
+    const x=R[key]||(R[key]={w:p.w,z:p.z,sub:p.sub,M:p.M,plantas:p.plantas,k:p.k,desc:p.desc,cicloId:p.cicloId,cicloTemporada:p.cicloTemporada,cicloSector:p.cicloSector,ps:[]});
+    x.ps.push(p);
+  });
+  const prom=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
+  const med=a=>{if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y),m=Math.floor(s.length/2);return s.length%2?s[m]:(s[m-1]+s[m])/2};
+  const filas=Object.values(R).map(x=>{
+    const ok=x.ps.filter(p=>p.d90).sort((a,b)=>a.ini.localeCompare(b.ini));
+    return {...x,n:x.ps.length,n90:ok.length,nInt:x.ps.filter(p=>p.estado==='Interrumpida').length,nCurso:x.ps.filter(p=>p.estado==='En curso').length,
+      dProm:prom(ok.map(p=>p.dHab)),dMin:ok.length?Math.min(...ok.map(p=>p.dHab)):null,dMax:ok.length?Math.max(...ok.map(p=>p.dHab)):null,
+      hProm:prom(ok.map(p=>p.h90)),apProm:prom(ok.map(p=>p.ap90)),hMil:prom(ok.map(p=>p.hMil).filter(v=>v!=null)),ult:ok[ok.length-1]||null};
+  });
+  // por labor (y época): referencia = mediana de los promedios de días de los encargados (≥3 encargados)
+  const L={};
+  filas.forEach(x=>{const lk=x.k+'|'+(x.cicloId||'');(L[lk]=L[lk]||{k:x.k,desc:x.desc,cicloId:x.cicloId,cicloTemporada:x.cicloTemporada,cicloSector:x.cicloSector,filas:[]}).filas.push(x)});
+  const labs=Object.values(L).map(l=>{
+    const con=l.filas.filter(x=>x.dProm!=null);
+    l.ref=con.length>=T90_MIN_REF?med(con.map(x=>x.dProm)):null;
+    l.refH=con.length>=T90_MIN_REF?med(con.map(x=>x.hMil).filter(v=>v!=null)):null;
+    l.n90=l.filas.reduce((s,x)=>s+x.n90,0);
+    l.filas.forEach(x=>{x.ref=l.ref;x.cls=x.dProm==null?'nd':l.ref==null?'sr':x.dProm<=l.ref+1e-9?'ok':x.dProm<=l.ref*T90_TOL?'mid':'bad'});
+    l.filas.sort((a,b)=>(a.dProm==null)-(b.dProm==null)||(a.dProm||0)-(b.dProm||0)||wDisplay(a.w).localeCompare(wDisplay(b.w),'es'));
+    return l;
+  }).sort((a,b)=>b.n90-a.n90||String(a.k).localeCompare(String(b.k),'es',{numeric:true}));
+  return {pasadas:P.sort((a,b)=>wDisplay(a.w).localeCompare(wDisplay(b.w),'es')||String(a.k).localeCompare(String(b.k),'es',{numeric:true})||a.ini.localeCompare(b.ini)),filas,labs};
+}
+const t90D=v=>v==null?'—':(Math.round(v*10)/10).toLocaleString('es-CL');
+function t90LabNom(l){return (String(l.k).startsWith('v1_')?'Labor antigua '+String(l.k).slice(3):l.k+' · '+l.desc)+(l.cicloId?` · ${TICONS[l.cicloTemporada]||''} ${avEpTxt(l)}`:'')}
+function buildT90HTML(T,f,doc,labF){
+  const col={ok:['#ECFDF5','#047857'],mid:['#FFFBEB','#B45309'],bad:['#FEF2F2','#B91C1C'],sr:['#F3F4F6','#374151'],nd:['#F3F4F6','#9CA3AF']};
+  const labs=labF?T.labs.filter(l=>l.k+'|'+(l.cicloId||'')===labF):T.labs;
+  const th='style="text-align:left;padding:5px 7px;border-bottom:2px solid #E5E7EB;font-size:11.5px;color:#6B7280;white-space:nowrap"';
+  const td='style="padding:5px 7px;border-bottom:1px solid #F1F5F9;white-space:nowrap"';
+  const secs=labs.map((l,i)=>{
+    const rows=l.filas.map(x=>{const c=col[x.cls];const u=x.ult;
+      const extra=[x.nCurso?`${x.nCurso} en curso`:'',x.nInt?`${x.nInt} interrumpida${x.nInt>1?'s':''}`:''].filter(Boolean).join(' · ');
+      return `<tr><td ${td}><b>${dbEsc(wDisplay(x.w))}</b><div style="font-size:11px;color:#6B7280">${dbEsc(PREDIOS[x.z].nombre)} · ${dbEsc(x.sub)}</div></td>
+      <td ${td}>${capaPl(x.plantas)} <span style="color:#6B7280">(${x.M} mesas)</span></td>
+      <td ${td}>${x.n90} de ${x.n}${extra?`<div style="font-size:11px;color:#6B7280">${extra}</div>`:''}</td>
+      <td ${td}><span style="background:${c[0]};color:${c[1]};border-radius:20px;padding:1px 9px;font-weight:700">${t90D(x.dProm)} ${x.dProm===1?'día':'días'}</span>${x.n90>1?`<div style="font-size:11px;color:#6B7280">rango ${x.dMin}–${x.dMax}</div>`:''}</td>
+      <td ${td}>${t90D(x.hProm)} h${x.apProm>0?`<div style="font-size:11px;color:#6B7280">+ ${t90D(x.apProm)} h de ayuda</div>`:''}</td>
+      <td ${td}>${t90D(x.hMil)}</td>
+      <td ${td}>${u?`${fDMY(u.ini).slice(0,5)} → ${fDMY(u.d90).slice(0,5)} (${u.dHab} d)`:'—'}</td></tr>`}).join('');
+    const ref=l.ref!=null?`referencia (mediana): <b>${t90D(l.ref)} días</b>${l.refH!=null?` · ${t90D(l.refH)} h por 1.000 plantas`:''}`:`menos de ${T90_MIN_REF} encargados con pasadas al 90 %: sin referencia`;
+    return `<details ${i===0||labF?'open':''} style="background:#fff;border:1px solid #E5E7EB;border-radius:10px;margin-bottom:8px;padding:8px 11px">
+      <summary style="cursor:pointer;font-weight:700;font-size:13.5px">${dbEsc(t90LabNom(l))} <span style="font-weight:400;font-size:12px;color:#6B7280">· ${l.filas.length} encargados · ${l.n90} pasada${l.n90===1?'':'s'} al 90 % · ${ref}</span></summary>
+      <div style="overflow-x:auto;margin-top:6px"><table style="border-collapse:collapse;width:100%;font-size:12.5px">
+      <tr><th ${th}>Encargado</th><th ${th}>Plantas</th><th ${th}>Pasadas al 90 %</th><th ${th}>Días hábiles al 90 % (prom.)</th><th ${th}>Horas propias al 90 % (prom.)</th><th ${th}>h por 1.000 plantas</th><th ${th}>Última pasada</th></tr>${rows}</table></div></details>`;
+  }).join('');
+  const crit=`<div style="background:#FFFBEB;border:1px solid #FCD34D;border-radius:10px;padding:9px 12px;font-size:12px;line-height:1.55;color:#78350F;margin-bottom:8px">
+  <b>Cómo leerlo</b> (pasadas que empezaron entre ${fDMY(f.desde)} y ${fDMY(f.hasta)})<br>
+  • <b>Pasada</b> = una vuelta completa por las plantas del encargado. Labores repetitivas (envoltura, desbrote…) tienen varias: cada una se mide <b>desde el día en que vuelve a registrar la labor</b>.<br>
+  • <b>Días hábiles al 90 %</b> = días lunes a sábado desde el inicio de la pasada hasta el día en que sus mesas registradas suman el 90 % de sus mesas (plantas ÷ ${plantasPorMesa()}). Cuenta el día de inicio y el del 90 %.<br>
+  • <b>Horas propias</b> = horas que él registró en esa labor hasta llegar al 90 %; la ayuda que recibió en esa labor se muestra aparte. <b>h por 1.000 plantas</b> permite comparar encargados con distinta cantidad de plantas.<br>
+  • Color frente a la mediana de los encargados en esa labor: <span style="color:#047857;font-weight:700">verde</span> igual o más rápido · <span style="color:#B45309;font-weight:700">naranjo</span> hasta ${Math.round((T90_TOL-1)*100)} % más lento · <span style="color:#B91C1C;font-weight:700">rojo</span> más lento que eso.<br>
+  • Una pasada se cierra al llegar al 100 %. Ya pasado el 90 %, empieza una pasada nueva si deja ${T90_CIERRE} o más días hábiles sin registrar la labor, o si un día registra más mesas de las que le faltaban (se entiende que partió otra vuelta). <b>Interrumpida</b>: estuvo ${T90_PAUSA} días hábiles o más sin registrarla antes del 90 %. <b>En curso</b>: aún no llega al 90 %.<br>
+  • Solo registros en la zona de su subjefe (no cuenta lo hecho prestado en otra zona), separado por época. No cuenta días ausente; si lo reemplazaron, esas mesas quedaron a nombre del reemplazante y la pasada se ve más lenta. Supone que cada pasada recorre todas sus plantas.</div>`;
+  const body=crit+(secs||'<div style="padding:16px;color:#6B7280">Sin pasadas con mesas registradas en esta selección.</div>');
+  if(!doc)return body;
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tiempo al 90 % de las plantas</title></head><body style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#F8F5EF;color:#111827;max-width:1500px;margin:0 auto;padding:14px"><h2 style="margin:0 0 8px">⏱️ Tiempo para completar el 90 % de sus plantas · Los Arrayanes</h2>${body}</body></html>`;
+}
+async function t90Preparar(){
+  const desde=document.getElementById('t90Desde').value,hasta=document.getElementById('t90Hasta').value;
+  const msg=document.getElementById('t90Msg');
+  if(!desde||!hasta||hasta<desde){toast('⚠️ Revisa las fechas Desde / Hasta');return null}
+  const v=document.getElementById('t90Sel').value||'';const [z,sub]=v?v.split('|'):['',''];
+  const zonas=z?[z]:PRED_ORDER;
+  msg.textContent='⏳ Leyendo registros del periodo…';
+  const f={desde,hasta},rz={},sinRango=[];
+  for(const zz of zonas){const r=await avRegsZona(zz,avIsoMas(desde,-T90_LOOKBACK),hasta);rz[zz]=r.regs;if(!r.ok)sinRango.push(PREDIOS[zz].nombre)}
+  const T=calcT90(rz,zonas,sub||'',f);
+  msg.textContent=sinRango.length?'⚠️ Sin conexión: datos incompletos de '+sinRango.join(', '):`Actualizado ${progHora()} · ${T.pasadas.length} pasadas`;
+  t90Ult={T,f,sel:v};
+  const ls=document.getElementById('t90Lab');
+  if(ls){const cur=ls.value;ls.innerHTML='<option value="">— Todas las labores —</option>'+T.labs.map(l=>`<option value="${dbEsc(l.k+'|'+(l.cicloId||''))}">${dbEsc(t90LabNom(l))}</option>`).join('');
+    if(cur&&[...ls.options].some(o=>o.value===cur))ls.value=cur}
+  return t90Ult;
+}
+function t90Pintar(){
+  const view=document.getElementById('t90View');if(!view||!t90Ult)return;
+  view.innerHTML=buildT90HTML(t90Ult.T,t90Ult.f,false,(document.getElementById('t90Lab')||{}).value||'');
+}
+async function t90Render(){
+  const view=document.getElementById('t90View');if(!view)return;
+  view.innerHTML='<div class="empty" style="padding:14px">⏳ Calculando…</div>';
+  try{const R=await t90Preparar();if(!R){view.innerHTML='';return}t90Pintar()}
+  catch(e){view.innerHTML='';document.getElementById('t90Msg').textContent='❌ Error: '+e.message}
+}
+async function t90Vigente(){ // usa el cálculo anterior solo si los filtros no cambiaron
+  const v=document.getElementById('t90Sel').value||'',d=document.getElementById('t90Desde').value,h=document.getElementById('t90Hasta').value;
+  if(t90Ult&&t90Ult.sel===v&&t90Ult.f.desde===d&&t90Ult.f.hasta===h)return t90Ult;
+  return await t90Preparar();
+}
+async function t90DescargarHTML(){
+  const R=await t90Vigente();if(!R)return;
+  const blob=new Blob([buildT90HTML(R.T,R.f,true,(document.getElementById('t90Lab')||{}).value||'')],{type:'text/html;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`Arrayanes_Tiempo90_${R.f.desde}_${R.f.hasta}.html`;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+async function t90DescargarExcel(){
+  const R=await t90Vigente();if(!R)return;
+  const r2=v=>v==null?'':Math.round(v*10)/10;
+  const ep=x=>x.cicloId?avEpTxt(x):'';
+  const res=[['Zona','Subjefe','Encargado','Plantas','Mesas','Labor','Época','Pasadas','Pasadas al 90 %','En curso','Interrumpidas','Días hábiles al 90 % (prom.)','Mín','Máx','Referencia labor (mediana días)','Horas propias al 90 % (prom.)','Horas de ayuda al 90 % (prom.)','h por 1.000 plantas','Comparación']];
+  const cmp={ok:'Igual o más rápido que la mediana',mid:'Hasta '+Math.round((T90_TOL-1)*100)+' % más lento',bad:'Más lento',sr:'Sin referencia (<'+T90_MIN_REF+' encargados)',nd:'Sin pasadas al 90 %'};
+  R.T.labs.forEach(l=>l.filas.forEach(x=>res.push([PREDIOS[x.z].nombre,x.sub,wDisplay(x.w),x.plantas,x.M,t90LabNom({k:x.k,desc:x.desc}),ep(x),x.n,x.n90,x.nCurso,x.nInt,r2(x.dProm),x.dMin==null?'':x.dMin,x.dMax==null?'':x.dMax,r2(x.ref),r2(x.hProm),r2(x.apProm),r2(x.hMil),cmp[x.cls]])));
+  const ps=[['Zona','Subjefe','Encargado','Plantas','Mesas','Labor','Época','Inicio','Día al 90 %','Días hábiles al 90 %','Días con registro al 90 %','Horas propias al 90 %','Horas de ayuda al 90 %','Días ausente en la pasada','Último registro','Mesas registradas en la pasada','% de sus mesas','Estado']];
+  R.T.pasadas.forEach(p=>ps.push([PREDIOS[p.z].nombre,p.sub,wDisplay(p.w),p.plantas,p.M,t90LabNom({k:p.k,desc:p.desc}),ep(p),fDMY(p.ini),p.d90?fDMY(p.d90):'',p.d90?p.dHab:'',p.d90?p.n90:'',p.d90?r2(p.h90):'',p.d90?r2(p.ap90):'',p.d90?p.aus:'',fDMY(p.ult),r2(p.cum),Math.round(p.cum/p.M*100),p.estado]));
+  const crit=[['Criterio'],['Pasadas que empezaron entre '+fDMY(R.f.desde)+' y '+fDMY(R.f.hasta)+' (se leen '+T90_LOOKBACK+' días antes para no cortar pasadas que venían de antes).'],
+    ['Mesas del encargado = plantas de la ficha ÷ '+plantasPorMesa()+' plantas por mesa. Meta = '+Math.round(T90_META*100)+' % de sus mesas.'],
+    ['Pasada: empieza el primer día que registra mesas en la labor; se cierra al llegar al 100 %; ya pasado el 90 %, empieza una pasada nueva si deja '+T90_CIERRE+' o más días hábiles sin registrarla, o si un día registra más mesas de las que le faltaban para el 100 % (+10 % de holgura).'],
+    ['Interrumpida: '+T90_PAUSA+' o más días hábiles sin registrar la labor antes de llegar al 90 %. En curso: no llega al 90 % y la registró hace poco.'],
+    ['Días hábiles = lunes a sábado, incluyendo el día de inicio y el del 90 %.'],
+    ['Horas propias = horas del encargado en esa labor hasta el 90 %. Horas de ayuda = apoyo registrado en esa labor (antes del 01-12-2026 sin labor: repartido por horas del día, estimado).'],
+    ['Referencia = mediana de los promedios de los encargados de la selección en esa labor y época (mínimo '+T90_MIN_REF+' encargados). Naranjo hasta '+Math.round((T90_TOL-1)*100)+' % sobre la mediana.'],
+    ['Solo registros en la zona de su subjefe; separado por época (cicloId). Días ausente no cuentan; si hubo reemplazo, esas mesas quedan a nombre del reemplazante.'],
+    ['Supuesto: cada pasada recorre todas las plantas del encargado (si una labor se hace solo en parte de las mesas, nunca llegará al 90 %).']];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,aoaToSheet(res),'Tiempo al 90% por labor');
+  XLSX.utils.book_append_sheet(wb,aoaToSheet(ps),'Pasadas');
+  XLSX.utils.book_append_sheet(wb,aoaToSheet(crit),'Criterios');
+  descargarXLSX(wb,`Arrayanes_Tiempo90_${R.f.desde}_${R.f.hasta}.xlsx`);
+}
 function aoaToSheet(rows){
   const ws=XLSX.utils.aoa_to_sheet(rows);
   // Calcular anchos automáticos
@@ -5271,7 +5507,7 @@ function showScr(name,btn){
   if(name==='ciclos')  renderCiclos();
   if(name==='config')  renderConfig();
   if(name==='prog')    {populateProgSubjefe();renderProg();}
-  if(name==='informes'){initInformes();avInitSel();avRender();capaInitSel();capaRender();}
+  if(name==='informes'){initInformes();avInitSel();avRender();capaInitSel();capaRender();t90InitSel();}
   // Limpiar listener de programación al salir de esa pantalla
   if(name!=='prog'&&progListener){progListener();progListener=null;}
 }
