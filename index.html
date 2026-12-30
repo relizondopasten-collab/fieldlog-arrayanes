@@ -35,7 +35,7 @@ const FIREBASE_CONFIG = {
      poner el mismo valor en el archivo version.json
 ══════════════════════════════════════════ -->
 <script>
-const APP_V = '2026-12-15-2';
+const APP_V = '2026-12-30-1';
 
 function flAviso(msg){ try{ toast(msg) }catch(e){ alert(msg) } }
 
@@ -271,6 +271,27 @@ select:focus,input:focus{border-color:var(--green)}
 .labor-nums input{background:var(--white)}
 
 /* ── MODAL ── */
+/* Planilla por foto */
+.pl-tx{font-size:11px;color:var(--muted);line-height:1.5;margin-bottom:9px}
+.pl-av,.pl-er{font-size:12px;line-height:1.4;border-radius:7px;padding:6px 9px;margin-top:5px;background:#FEF3C7;color:#7C4A03}
+.pl-er{background:#FEE2E2;color:#991B1B}
+.pl-f{background:#fff;border:1px solid var(--sand);border-radius:11px;padding:10px;margin-bottom:10px}
+.pl-f>select{font-weight:600}.pl-f>.pl-tx{margin:4px 0 0}
+.pl-d{border-top:1px solid var(--sand);padding:9px 0 4px;margin-top:8px}.pl-d.off>*:not(.pl-c){display:none}
+.pl-c{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--dark);text-transform:none;letter-spacing:0;margin:0 0 6px;white-space:nowrap}
+.pl-c input{width:18px;height:18px;flex:none}.pl-c select{margin-left:auto;width:auto;max-width:52%;padding:5px 7px;font-size:12px}
+.pl-l{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 36px;gap:5px;margin-bottom:6px;align-items:center}
+.pl-l input,.pl-n{width:100%;min-width:0;box-sizing:border-box;border:1.5px solid var(--sand);border-radius:8px;background:#fff;color:var(--text);font-family:inherit}
+.pl-l input{text-align:center;padding:8px 4px;font-size:16px}.pl-l.du input{border-color:#D97706;background:#FFFBEB}
+.pl-l button{background:none;border:none;color:var(--muted);height:36px;font-size:14px;cursor:pointer}
+.pl-l small{grid-column:1/-1;font-size:11px;color:var(--muted);line-height:1.3}
+.pl-h{font-size:10px;color:var(--muted);text-align:center;margin-bottom:2px}
+.pl-mas{background:none;border:1px dashed var(--muted);border-radius:7px;padding:7px 10px;font-size:12px;color:var(--dark);cursor:pointer;margin-bottom:6px}
+.pl-n{font-size:16px;padding:6px 9px}
+.pl-ft{margin-bottom:10px;font-size:12px}.pl-ft img{width:100%;border-radius:8px;margin-top:6px}
+.pl-pie{position:sticky;bottom:-34px;background:var(--cream);border-top:1px solid var(--sand);padding:9px 0 14px;margin-bottom:-34px;font-size:12px}
+.pl-bt{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px}.pl-bt .btn{padding:11px 4px;font-size:12px;margin:0}
+.pl-pie #plRes{margin-bottom:7px;font-weight:600}
 .overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:400;align-items:flex-end}
 .overlay.open{display:flex}
 .modal{background:var(--cream);border-radius:20px 20px 0 0;padding:18px 18px 34px;width:100%;max-width:480px;margin:0 auto;max-height:88vh;overflow-y:auto}
@@ -375,6 +396,7 @@ select:focus,input:focus{border-color:var(--green)}
       <button onclick="regGoHoy()" style="background:var(--sand);border:none;border-radius:8px;padding:6px 10px;font-size:11px;font-weight:600;cursor:pointer">Hoy</button>
     </div>
     <div class="sem-grid" id="semGrid"></div>
+    <button class="btn btn-secondary" style="margin-bottom:10px" onclick="plAbrir()">📷 Cargar planilla semanal con una foto</button>
     <div class="card">
       <div class="card-title">✍️ Nueva Entrada</div>
       <div class="form-row"><label>Subjefe / Encargado</label><select id="selSub" onchange="filtW()"><option value="">Todos</option></select></div>
@@ -703,6 +725,10 @@ select:focus,input:focus{border-color:var(--green)}
         <div><label>Zona 3 · Verano (ha)</label><input type="number" id="supZ3V" min="0" step="0.1"></div>
       </div>
       <button class="btn btn-secondary" onclick="saveCfgSuperficies()">Guardar superficies</button>
+      <div class="sec-div">Lector de planillas</div>
+      <p style="font-size:11px;color:var(--muted);margin-bottom:8px;line-height:1.5">Dirección del servidor que lee las fotos. Aquí va solo la dirección, nunca la clave de la API.</p>
+      <div class="form-row"><input type="url" id="cfgLector" placeholder="https://….workers.dev"></div>
+      <button class="btn btn-secondary" onclick="saveLectorUrl()">Guardar lector</button>
     </div>
     <div class="card">
       <div class="card-title">⚠️ Datos</div>
@@ -828,7 +854,10 @@ const LABORES=[
   {id:69,d:"Ausencia por horas"},
   {id:70,d:"Replante por mala plantación"},
   {id:71,d:"Ordenar las plantas sobre el alambre"},
-  {id:72,d:"Despunte y ordenar las plantas sobre el alambre"}
+  {id:72,d:"Despunte y ordenar las plantas sobre el alambre"},
+  {id:73,d:"Apoyo de trabajo a otro encargado"},
+  {id:74,d:"Ayuda en lavado de cintas de riego"},
+  {id:75,d:"Hacer hoyo y plantar"}
 ];
 // Lista antigua (versión 1) — solo para mostrar registros históricos guardados antes del cambio
 const LABORES_V1=[
@@ -861,6 +890,7 @@ const LABORES_V1=[
 // Mapeo id antiguo → id nuevo (null = sin equivalente en la lista nueva)
 const V1_TO_V2={1:29,2:30,3:31,4:32,5:33,6:34,7:35,8:36,9:37,10:38,11:39,12:40,13:41,14:42,15:43,16:44,17:45,18:46,19:47,20:48,21:49,22:50,23:51,24:52,25:null,26:53,27:54,28:55,29:56,30:57,31:58,32:1,33:2,34:3,35:4,36:6,37:7,38:6,39:11,40:12,41:13,42:14,43:15,44:16,45:17,46:8,47:18,48:19,49:20,50:21,51:22,52:23,53:24,54:25,55:9,56:10,57:26,58:27,59:28,60:null,61:4,62:null,63:null};
 const LABOR_V=3;                 // versión vigente de la lista (agregada labor 64: Replantar)
+const ID_APOYO=73;               // "Apoyo de trabajo a otro encargado": solo horas; las mesas van a nombre del encargado ayudado
 const ID_COSECHA=19;             // "Cosecha de acuerdo a color exigido" en lista v2
 // Helpers de compatibilidad: registros/programaciones antiguas no tienen campo lv
 function recLV(r){return (r&&r.lv)||1}
@@ -1052,6 +1082,8 @@ const fD   = iso=>{const[y,m,d]=iso.split('-');return`${d}/${m}/${y}`};
 const fDMY = iso=>{if(!iso)return'—';const[y,m,d]=iso.split('-');return`${d}/${m}/${y.slice(2)}`};
 const pD   = ()=>PREDIOS[activePred];
 const pWs  = ()=>wMap[activePred]||[];
+// Mesas con decimales: redondea a 2 para no mostrar 104.50000000000001
+const nM=x=>Math.round((+x||0)*100)/100;
 const toast= msg=>{const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2800)};
 const loading=(show,txt='Cargando…')=>{
   document.getElementById('loadingOverlay').style.display=show?'flex':'none';
@@ -1204,6 +1236,7 @@ async function loadCfgGlobal(){
     if(ci&&!ci.value&&cfgGlobal.costoJornada)ci.value=cfgGlobal.costoJornada;
     if(hi&&!hi.value)hi.value=cfgGlobal.horasJornada;
     const pm=document.getElementById('cfgPlantasMesa');if(pm&&!pm.value)pm.value=plantasPorMesa();
+    const cl=document.getElementById('cfgLector');if(cl&&!cl.value)cl.value=cfgGlobal.lectorUrl||'';
     fillSupInputs();
   }catch(e){console.error('cfg',e)}
 }
@@ -1662,7 +1695,7 @@ function addLaborRow(){
     </div>
     <div class="labor-nums">
       <div><label>Horas</label><input type="number" class="lr-horas" placeholder="7.5" min="0" max="14" step="0.5"></div>
-      <div><label>N° mesas</label><input type="number" class="lr-mesas" placeholder="32" min="0"></div>
+      <div><label>N° mesas</label><input type="number" class="lr-mesas" placeholder="32" min="0" step="any" inputmode="decimal"></div>
     </div>
     <div class="labor-nums" style="margin-top:7px">
       <div><label>Postura</label><select class="lr-postura" style="background:var(--white)"><option value="">—</option><option value="1">Postura 1</option><option value="2">Postura 2</option><option value="3">Postura 3</option></select></div>
@@ -1692,13 +1725,20 @@ function checkCosecha(sel){
 // Se llama tanto al tipear el código como al elegir del listado.
 function checkReplantar(sel){
   const row=sel.closest('.labor-row');if(!row)return;
-  const isReplantar=parseInt(sel.value)===64;
+  const isReplantar=parseInt(sel.value)===64,isApoyo=parseInt(sel.value)===ID_APOYO;
   const replantarRow=row.querySelector('.lr-replantar-row');
   if(replantarRow)replantarRow.style.display=isReplantar?'block':'none';
   // Para replantar: mostrar solo la primera fila (Horas); ocultar Postura/Evaluación
   row.querySelectorAll('.labor-nums').forEach((r,i)=>{
-    r.style.display=(isReplantar&&i!==0)?'none':'grid';
+    r.style.display=((isReplantar||isApoyo)&&i!==0)?'none':'grid';
   });
+  // Apoyo a otro encargado: solo horas (las mesas se registran a nombre del encargado ayudado)
+  const mes=row.querySelector('.lr-mesas');
+  mes.parentElement.style.display=isApoyo?'none':'';
+  if(isApoyo){mes.value='';row.querySelector('.lr-postura').value='';row.querySelector('.lr-eval').value='';}
+  let av=row.querySelector('.lr-apoyo-av');
+  if(isApoyo&&!av){av=document.createElement('div');av.className='lr-apoyo-av';av.style.cssText='font-size:11px;color:var(--muted);line-height:1.45;margin-top:6px';av.textContent='Solo horas. Las mesas y la persona de apoyo se registran en la entrada del encargado que recibió la ayuda.';row.appendChild(av)}
+  if(av)av.style.display=isApoyo?'block':'none';
 }
 
 // Cuando tipean un código, auto-seleccionar en el dropdown
@@ -1825,7 +1865,7 @@ function eHTML(e,pred=activePred){
   const ciclosE=w?getCiclosEn(pred,subCic,e.fecha):[];
   const labores=e.labores||[{laborId:e.laborId,horas:e.horas||0,mesas:e.mesas||0}];
   const totalH=labores.reduce((s,l)=>s+(l.horas||0),0);
-  const totalM=labores.reduce((s,l)=>s+(l.mesas||0),0);
+  const totalM=nM(labores.reduce((s,l)=>s+(l.mesas||0),0));
   const canDel=veTodoPredio()||(w&&w.subjefe===userSubjefe());
 
   let reemplazoHTML='';
@@ -1952,7 +1992,7 @@ async function guardar(){
       labores.push({laborId:lId,horas,zona,modulo,plantas});
     } else {
       // Labores normales
-      const mesas=parseInt(row.querySelector('.lr-mesas').value)||0;
+      const mesas=nM(parseFloat(row.querySelector('.lr-mesas').value));   // 2026-12-29: acepta decimales (antes parseInt los cortaba)
       const cajasInput=row.querySelector('.lr-cajas');
       const cajas=cajasInput?parseInt(cajasInput.value)||0:0;
       const postura=parseInt(row.querySelector('.lr-postura').value)||null;
@@ -2027,6 +2067,290 @@ async function guardar(){
     else toast(nFotos?`✅ Entrada guardada con ${nFotos} foto${nFotos>1?'s':''}`:'✅ Entrada guardada');
   }catch(e){toast('Error: '+e.message)}
   loading(false);
+}
+
+// ══════════════════════════════════════════════
+// PLANILLA SEMANAL POR FOTO (2026-12-29-1)
+// Foto → servidor intermedio (Cloudflare Worker, guarda la clave de la API) → Claude transcribe →
+// el subjefe revisa y corrige → se guarda en arr_registros con el mismo formato de guardar().
+// Nada se guarda sin pasar por la revisión. Id fijo por encargado y fecha: no se puede cargar dos veces.
+// ══════════════════════════════════════════════
+const PL_DRAFT='arr_planilla_borrador';
+const PL_DIAS=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+const PL_PRECIO={'claude-opus-5-6':[4,20],'claude-sonnet-5-6':[2,10],'claude-haiku-5-5':[0.1,0.5]}; // USD por millón de tokens, 2026-12-29
+let plan=null,plFoto=null,plOcupado=false;
+const plNum=t=>{const s=String(t??'').trim().replace(',','.');if(s==='')return null;return /^\d+(\.\d+)?$/.test(s)?Number(s):NaN};
+const plIso=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return isoLocal(d)};
+const isoLocal=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function plSemIso(iso){const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+3-((d.getDay()+6)%7));const j=new Date(d.getFullYear(),0,4,12);return 1+Math.round(((d-j)/864e5-3+((j.getDay()+6)%7))/7)}
+// Lunes más reciente que calza con los números de día y la semana escritos en la hoja
+function plLunes(semana,nums){
+  const d=new Date(todayIso+'T12:00:00');d.setDate(d.getDate()-((d.getDay()+6)%7));
+  const lunes=isoLocal(d);let porDia=null;
+  const ns=(nums||[]).map(x=>[+x.dia,parseInt(x.numero)]).filter(x=>x[0]>=1&&x[0]<=6&&x[1]);
+  if(!ns.length)return '';
+  for(let i=0;i<53;i++){
+    const l=plIso(lunes,-7*i);
+    const ok=ns.filter(([k,n])=>+plIso(l,k-1).slice(8)===n).length;
+    if(ok*2<=ns.length)continue;
+    if(plSemIso(l)===parseInt(semana))return l;
+    if(!porDia)porDia=l;
+  }
+  return porDia||'';
+}
+function plMatch(nombre,sub){
+  const t=normNom(nombre).split(/[\s-]+/).filter(Boolean);if(!t.length)return '';
+  const c=wTodos().filter(w=>esActivo(w)&&!w.consolidadoEn).map(w=>{
+    const s=wSplit(w),n=normNom(s.nombres).split(/[\s-]+/).filter(Boolean),a=normNom(s.apellidos).split(/[\s-]+/).filter(Boolean);
+    if(!n.length||!a.length)return null;
+    const dn=Math.min(...n.map(x=>levD(x,t[0])));
+    const resto=t.slice(1);if(!resto.length)return null;
+    const da=Math.min(...resto.map(x=>levD(x,a[0])));
+    if(dn>2||da>2||dn+da>3)return null;
+    let p=dn+da;
+    if(a[1]&&resto.length>1)p+=Math.min(3,Math.min(...resto.map(x=>levD(x,a[1]))))*0.5;
+    if(!subIn(w.subjefe,[sub]))p+=0.4;
+    return {id:w.id,p};
+  }).filter(Boolean).sort((x,y)=>x.p-y.p);
+  if(!c.length||(c[1]&&c[1].p-c[0].p<0.3))return '';   // sin candidato o empate: que lo elija la persona
+  return c[0].id;
+}
+const plSubs=()=>PRED_ORDER.flatMap(z=>PREDIOS[z].subjefes);
+function plModal(html){document.getElementById('modalContent').innerHTML=html;document.getElementById('overlay').classList.add('open')}
+function plBorrador(){try{return JSON.parse(localStorage.getItem(PL_DRAFT)||'null')}catch(e){return null}}
+function plGuardaBorrador(){try{localStorage.setItem(PL_DRAFT,JSON.stringify(plan))}catch(e){}}
+function plAbrir(){
+  if(plOcupado){toast('⏳ Se está leyendo una planilla');return}
+  const b=plBorrador(),us=userSubjefe();
+  const def=plSubs().includes(us)?us:pD().subjefes[0];
+  plModal(`<div class="card-title">📷 Planilla semanal</div>
+    ${b&&b.filas?`<div class="pl-av">Hay una planilla leída sin guardar (${escH(b.sub)}).<br><button class="btn btn-primary" style="margin-top:7px" onclick="plRetomar()">Seguir revisándola</button></div>`:''}
+    ${cfgGlobal.lectorUrl?`
+    <div class="form-row"><label>Subjefe de la planilla</label><select id="plSub">${plSubs().map(s=>`<option${s===def?' selected':''}>${escH(s)}</option>`).join('')}</select></div>
+    <p class="pl-tx">Toma la foto desde arriba, con buena luz y la hoja llenando la pantalla. Una hoja por foto. Después revisas todo antes de guardar.</p>
+    <button class="btn btn-primary" onclick="document.getElementById('plCam').click()">📷 Tomar foto</button>
+    <button class="btn btn-secondary" style="margin-top:7px" onclick="document.getElementById('plGal').click()">🖼 Elegir de la galería</button>
+    <input type="file" id="plCam" accept="image/*" capture="environment" style="display:none" onchange="plLeer(this)">
+    <input type="file" id="plGal" accept="image/*" style="display:none" onchange="plLeer(this)">`
+    :`<p class="pl-tx">El lector de planillas todavía no está configurado. El administrador debe pegar la dirección del lector en Config.</p>`}
+    <button class="btn btn-secondary" style="margin-top:7px" onclick="closeModal()">Cerrar</button>`);
+}
+function plJpeg(img){
+  const k=Math.min(1,2576/Math.max(img.naturalWidth,img.naturalHeight));
+  const c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  let q=.88,d=c.toDataURL('image/jpeg',q);
+  while(d.length>2800000&&q>.45){q-=.1;d=c.toDataURL('image/jpeg',q)}
+  return d;
+}
+async function plLeer(input){
+  const f=(input.files||[])[0];input.value='';if(!f||plOcupado)return;
+  const sub=document.getElementById('plSub').value;
+  if(!navigator.onLine){toast('⚠️ Se necesita internet para leer la planilla');return}
+  if(plBorrador()&&!confirm('Hay una planilla sin guardar. Si lees otra, la anterior se pierde. ¿Continuar?'))return;
+  plOcupado=true;loading(true,'Preparando foto…');
+  const url=URL.createObjectURL(f);
+  try{
+    plFoto=plJpeg(await cargarImg(url));
+    loading(true,'Leyendo planilla… puede tardar un par de minutos');
+    const nombres=wTodos().filter(w=>esActivo(w)&&!w.consolidadoEn).map(w=>{const s=wSplit(w);return s.nombres+' '+s.apellidos}).join('\n');
+    const nb=btoa(String.fromCharCode(...new TextEncoder().encode(nombres))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    const r=await fetch(cfgGlobal.lectorUrl,{method:'POST',headers:{'Authorization':'Bearer '+await auth.currentUser.getIdToken(),'Content-Type':'text/plain','X-Nombres':nb},body:plFoto.split(',')[1]});
+    if(!r.ok){let m='';try{m=(await r.json()).error}catch(e){}throw new Error(m||'El lector respondió '+r.status)}
+    const L=await plStream(r,n=>loading(true,`Leyendo planilla… ${n} líneas`));
+    await plArmar(L,sub);
+    plGuardaBorrador();loading(false);plRender();
+  }catch(e){loading(false);console.error('planilla',e);
+    plModal(`<div class="card-title">📷 Planilla semanal</div><div class="pl-er">No se pudo leer la planilla: ${escH(e.message==='Failed to fetch'||e.message==='Load failed'?'no hubo conexión con el lector':e.message)}</div><button class="btn btn-primary" onclick="plAbrir()">Volver a intentar</button>`)}
+  finally{URL.revokeObjectURL(url);plOcupado=false}
+}
+async function plStream(r,avance){
+  const rd=r.body.getReader(),dec=new TextDecoder();let buf='',txt='',fin='',modelo='',ent=0,sal=0,n=0;
+  for(;;){
+    const {done,value}=await rd.read();buf+=done?dec.decode():dec.decode(value,{stream:true});
+    if(done)buf+='\n';
+    let i;while((i=buf.indexOf('\n'))>=0){
+      const l=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!l.startsWith('data:'))continue;
+      const e=JSON.parse(l.slice(5));
+      if(e.type==='message_start'){modelo=e.message.model||'';const u=e.message.usage||{};ent=(u.input_tokens||0)+(u.cache_read_input_tokens||0)+(u.cache_creation_input_tokens||0)}
+      else if(e.type==='content_block_delta'&&e.delta.type==='text_delta'){txt+=e.delta.text;const m=(txt.match(/"labor"/g)||[]).length;if(m!==n){n=m;avance(n)}}
+      else if(e.type==='message_delta'){fin=e.delta.stop_reason||fin;sal=(e.usage||{}).output_tokens||sal}
+      else if(e.type==='error')throw new Error('la lectura se interrumpió. Intenta de nuevo');
+    }
+    if(done)break;
+  }
+  if(fin!=='end_turn')throw new Error(fin==='max_tokens'?'la planilla es demasiado larga para una sola foto':'la lectura quedó incompleta. Intenta de nuevo');
+  const j=JSON.parse(txt),p=Object.keys(PL_PRECIO).find(k=>modelo.startsWith(k));
+  j._uso={modelo,ent,sal,usd:p?(ent*PL_PRECIO[p][0]+sal*PL_PRECIO[p][1])/1e6:null};
+  return j;
+}
+async function plArmar(L,sub){
+  plan={sub,semana:L.semana,cultivo:L.cultivo,zona:L.zona,variedad:L.variedad,uso:L._uso,lunes:plLunes(L.semana,L.numeros_dia),ciclo:'',filas:[]};
+  (L.filas||[]).forEach(f=>{
+    const dias=(f.dias||[]).filter(d=>d.dia>=1&&d.dia<=6&&(d.tipo!=='labores'||(d.lineas||[]).length||d.nota)).map(d=>({dia:d.dia,on:true,tipo:d.tipo,nota:d.nota||'',ini:'',fin:'',conf:false,
+      lineas:(d.lineas||[]).map(l=>({labor:l.labor,horas:l.horas,mesas:l.mesas,dudoso:!!l.dudoso}))}));
+    if(dias.length)plan.filas.push({leido:f.encargado,w:plMatch(f.encargado,sub),dias});
+  });
+  if(!plan.filas.length)throw new Error('no se reconoció ninguna fila. Revisa que la hoja se vea completa');
+  plPeriodos();
+  await plDatos();
+}
+// Licencia y vacaciones: la app exige inicio y término. "hasta 27" → término; el inicio propuesto hay que confirmarlo.
+function plPeriodos(){
+  if(!plan.lunes)return;
+  plan.filas.forEach(f=>['licencia','vacaciones'].forEach(t=>{
+    const ds=f.dias.filter(d=>d.tipo===t);if(!ds.length)return;
+    const ini=plIso(plan.lunes,ds[0].dia-1);let fin=plIso(plan.lunes,ds[ds.length-1].dia-1);
+    const m=ds.map(d=>d.nota).join(' ').match(/hasta\D{0,8}(\d{1,2})/i);
+    if(m)for(let i=0;i<45;i++){const x=plIso(ini,i);if(+x.slice(8)===+m[1]){if(x>fin)fin=x;break}}
+    ds.forEach(d=>{d.ini=ini;d.fin=fin});
+  }));
+}
+// Ciclos del subjefe y registros que ya existen en esas fechas (las 3 zonas)
+async function plDatos(){
+  plan.pid=zonaDeSubjefe(plan.sub);plan.existe={};
+  const s=await colCiclos(plan.pid,plan.sub).get();
+  plan.ciclos=s.docs.map(d=>({id:d.id,...d.data()})).map(c=>({id:c.id,temporada:c.temporada,sector:c.sector||null,inicio:c.inicio,fin:c.fin??null}));
+  if(!plan.lunes)return;
+  const h=plIso(plan.lunes,5),v=plVig();
+  if(!v.some(c=>c.id===plan.ciclo)){const t=normNom(plan.cultivo),m=v.filter(c=>t.includes(normNom(TNAMES[c.temporada]||c.temporada)));plan.ciclo=m.length===1?m[0].id:(v.length===1&&!t?v[0].id:'')}
+  const rz=await fetchRegsZonas({desde:plan.lunes,hasta:h});
+  PRED_ORDER.forEach(z=>rz[z].forEach(r=>{plan.existe[r.workerId+'|'+r.fecha]=z}));
+}
+function plVig(){if(!plan.lunes)return [];const h=plIso(plan.lunes,5);return plan.ciclos.filter(c=>c.inicio<=h&&(c.fin===null||c.fin>=plan.lunes))}
+async function plRetomar(){
+  plan=plBorrador();loading(true,'Cargando…');
+  try{await plDatos();loading(false);plRender()}catch(e){loading(false);toast('Error: '+e.message)}
+}
+// Revisión: er = impide guardar ese día · av = conviene mirar
+function plRevisar(){
+  const R={},ref={},tot={},dup={};
+  plan.filas.forEach(f=>{if(f.w)dup[f.w]=(dup[f.w]||0)+1;f.dias.forEach(d=>{if(d.tipo!=='labores')return;let h=0;
+    d.lineas.forEach(l=>{const a=plNum(l.horas),m=plNum(l.mesas);h+=a||0;if(a>0&&m>0)(ref[+l.labor]=ref[+l.labor]||[]).push(m/a)});
+    if(d.lineas.length)(tot[d.dia]=tot[d.dia]||[]).push(nM(h))})});
+  const moda=a=>{const c={};a.forEach(x=>c[x]=(c[x]||0)+1);const s=Object.entries(c).sort((x,y)=>y[1]-x[1])[0];return s&&s[1]>=3&&s[1]*2>a.length?+s[0]:null};
+  plan.filas.forEach((f,i)=>f.dias.forEach((d,j)=>{
+    const er=[],av=[],fe=plan.lunes?plIso(plan.lunes,d.dia-1):'';let ex=false;
+    if(!f.w)er.push('Elige el encargado');
+    else if(dup[f.w]>1)er.push('El encargado está en dos filas');
+    if(!fe)er.push('Falta la fecha de la semana');
+    else{
+      if(fe>todayIso)er.push('Fecha futura');
+      if(f.w&&plan.existe[f.w+'|'+fe]){ex=true;er.push('Ya tiene registro ese día en '+PREDIOS[plan.existe[f.w+'|'+fe]].nombre)}
+      if(d.tipo==='labores'&&plan.ciclos.some(c=>c.inicio<=fe&&(c.fin===null||c.fin>=fe))){
+        const c=plan.ciclos.find(x=>x.id===plan.ciclo);
+        if(!c)er.push('Elige la época arriba');else if(c.inicio>fe||(c.fin!==null&&c.fin<fe))er.push('La época elegida no está vigente ese día');
+      }
+    }
+    if(d.tipo==='labores'){
+      if(!d.lineas.length)er.push('Sin labores');
+      let h=0;
+      d.lineas.forEach(l=>{
+        const id=+l.labor,a=plNum(l.horas),m=plNum(l.mesas),n='Labor '+(l.labor||'?')+': ';
+        if(!LABORES.some(x=>x.id===id))er.push(n+'código no existe');
+        else if(id===64)er.push('Labor 64 (Replantar) se ingresa a mano: pide zona, módulo y plantas');
+        if(!(a>0&&a<=14))er.push(n+'revisa las horas');else h+=a;
+        if(Number.isNaN(m))er.push(n+'revisa las mesas');
+        if(l.dudoso)av.push(n+'lectura dudosa');
+        if(id===ID_APOYO&&m>0)av.push(n+'las mesas no se guardan; van a nombre del encargado ayudado');
+        const q=ref[id]||[];
+        if(m===null&&q.length>=2)av.push(n+'mesas en blanco');
+        if(a>0&&m>0&&q.length>=4){const s=[...q].sort((x,y)=>x-y),me=s[s.length>>1],k=m/a/me;if(k>2||k<.4)av.push(n+`${m} mesas en ${a} h, muy distinto al resto`)}
+      });
+      const mo=moda(tot[d.dia]||[]);if(mo!==null&&d.lineas.length&&nM(h)!==mo)av.push(`Suma ${nM(h)} h; el resto hizo ${mo} h`);
+    }else if(TIPO_AUS[d.tipo]&&TIPO_AUS[d.tipo].usaPeriodo){
+      if(!d.ini||!d.fin||d.fin<d.ini)er.push('Indica inicio y término');
+      else if(fe&&(fe<d.ini||fe>d.fin))er.push('El día está fuera del periodo');
+      else if(!d.conf)av.push('Confirma desde cuándo es');
+    }
+    R[i+'_'+j]={er,av,fe,ex};
+  }));
+  return R;
+}
+function plEstado(R){let ok=0,er=0,av=0,ex=0;Object.entries(R).forEach(([k,r])=>{const [i,j]=k.split('_');if(!plan.filas[i].dias[j].on)return;if(r.ex)ex++;else if(r.er.length)er++;else{ok++;if(r.av.length)av++}});return{ok,er,av,ex}}
+const plMsg=r=>r.er.map(t=>`<div class="pl-er">${escH(t)}</div>`).join('')+r.av.map(t=>`<div class="pl-av">${escH(t)}</div>`).join('');
+function plRender(){
+  const R=plRevisar(),v=plVig(),ws=sortWs(wTodos().filter(w=>esActivo(w)&&!w.consolidadoEn)),u=plan.uso;
+  const op=f=>`<option value="">— Elegir encargado —</option>`+[[plan.sub,ws.filter(w=>subIn(w.subjefe,[plan.sub]))],['Otras zonas (prestado)',ws.filter(w=>!subIn(w.subjefe,[plan.sub]))]].map(([t,l])=>`<optgroup label="${escH(t)}">${l.map(w=>`<option value="${w.id}"${w.id===f.w?' selected':''}>${escH(wDisplay(w))}</option>`).join('')}</optgroup>`).join('');
+  const m=document.querySelector('#overlay .modal'),y=m?m.scrollTop:0;
+  plModal(`<div class="card-title">📷 Revisar planilla</div>
+    <div class="pl-tx">${escH([plan.semana&&'Semana '+plan.semana,plan.cultivo,plan.variedad,plan.zona&&'Zona '+plan.zona].filter(Boolean).join(' · '))}${isAdmin()&&u&&u.usd!=null?`<br>Costo de esta lectura: US$${u.usd.toFixed(2)} aprox.`:''}</div>
+    <div class="form-grid"><div><label>Subjefe</label><select onchange="plSet('sub',this.value)">${plSubs().map(s=>`<option${s===plan.sub?' selected':''}>${escH(s)}</option>`).join('')}</select></div>
+      <div><label>Lunes de la semana</label><input type="date" value="${plan.lunes}" onchange="plSet('lunes',this.value)"></div></div>
+    <div class="form-row"><label>Época</label>${v.length?`<select onchange="plSet('ciclo',this.value)"><option value="">— Elegir época —</option>${v.map(c=>`<option value="${c.id}"${c.id===plan.ciclo?' selected':''}>${escH(cicloLabel(c))}</option>`).join('')}</select>`:`<div class="pl-av">${plan.lunes?escH(plan.sub)+' no tiene ciclos abiertos esa semana. Se guardaría sin época.':'Primero indica el lunes de la semana.'}</div>`}</div>
+    ${plFoto?`<details class="pl-ft"><summary>Ver la foto</summary><img src="${plFoto}" alt="Planilla"></details>`:''}
+    ${plan.filas.map((f,i)=>`<div class="pl-f"><select onchange="plW(${i},this.value)">${op(f)}</select><div class="pl-tx">En la hoja: ${escH(f.leido)}</div>
+      ${f.dias.map((d,j)=>{const r=R[i+'_'+j];return `<div class="pl-d${d.on?'':' off'}" id="pl_${i}_${j}"><label class="pl-c"><input type="checkbox"${d.on?' checked':''} onchange="plD(${i},${j},'on',this.checked)"> ${PL_DIAS[d.dia-1]} ${r.fe?r.fe.slice(8)+'/'+r.fe.slice(5,7):''}
+          <select onchange="plD(${i},${j},'tipo',this.value,1)">${[['labores','Trabajó'],['licencia','Licencia médica'],['vacaciones','Vacaciones'],['ausente','Ausente sin justificación'],['justificada','Ausente justificado']].map(([k,t])=>`<option value="${k}"${k===d.tipo?' selected':''}>${t}</option>`).join('')}</select></label>
+        ${d.tipo==='labores'?`<div class="pl-l pl-h"><span>Labor</span><span>Horas</span><span>Mesas</span><span></span></div>`+d.lineas.map((l,k)=>`<div class="pl-l${l.dudoso?' du':''}">${['labor','horas','mesas'].map(c=>`<input inputmode="decimal" aria-label="${c}" value="${escH(l[c])}" oninput="plL(${i},${j},${k},'${c}',this.value)">`).join('')}<button aria-label="Quitar línea" onclick="plRm(${i},${j},${k})">✕</button><small id="pl_${i}_${j}_${k}">${escH(laborLabel(+l.labor,LABOR_V))}</small></div>`).join('')+`<button class="pl-mas" onclick="plMas(${i},${j})">＋ Agregar línea</button>`
+        :(TIPO_AUS[d.tipo]&&TIPO_AUS[d.tipo].usaPeriodo)?`<div class="form-grid"><div><label>Inicio</label><input type="date" value="${d.ini}" onchange="plPer(${i},'${d.tipo}','ini',this.value)"></div><div><label>Término</label><input type="date" value="${d.fin}" onchange="plPer(${i},'${d.tipo}','fin',this.value)"></div></div>${d.conf?'':`<button class="pl-mas" onclick="plPer(${i},'${d.tipo}','conf',true)">El periodo está correcto</button>`}`:''}
+        <input class="pl-n" placeholder="Nota" value="${escH(d.nota)}" oninput="plD(${i},${j},'nota',this.value)"><div id="plm_${i}_${j}">${plMsg(r)}</div></div>`}).join('')}</div>`).join('')}
+    <div class="pl-pie"><div id="plRes"></div><div class="pl-bt"><button class="btn btn-primary" id="plOk" onclick="plGuardar()"></button><button class="btn btn-secondary" onclick="closeModal()">Después</button><button class="btn btn-secondary" onclick="plDescartar()">Descartar</button></div></div>`);
+  plPie(R);document.querySelector('#overlay .modal').scrollTop=y;
+}
+function plPie(R){
+  const e=plEstado(R);
+  document.getElementById('plRes').innerHTML=`${e.ok} registros listos${e.av?` · ${e.av} por mirar`:''}${e.er?` · <b style="color:var(--red)">${e.er} con error</b>`:''}${e.ex?` · ${e.ex} ya existen (no se guardan)`:''}`;
+  const b=document.getElementById('plOk');b.textContent=`Guardar ${e.ok} registros`;b.disabled=!e.ok||!!e.er;b.style.opacity=b.disabled?.45:1;
+}
+function plRefresca(){plGuardaBorrador();const R=plRevisar();Object.entries(R).forEach(([k,r])=>{const el=document.getElementById('plm_'+k);if(el)el.innerHTML=plMsg(r)});plPie(R)}
+function plD(i,j,c,v,re){plan.filas[i].dias[j][c]=v;if(re){plPeriodosSi(i,j);plGuardaBorrador();plRender();return}if(c==='on')document.getElementById('pl_'+i+'_'+j).classList.toggle('off',!v);plRefresca()}
+function plPeriodosSi(i,j){const d=plan.filas[i].dias[j];if(!d.ini&&plan.lunes){d.ini=d.fin=plIso(plan.lunes,d.dia-1)}}
+function plL(i,j,k,c,v){const l=plan.filas[i].dias[j].lineas[k];l[c]=v;l.dudoso=false;if(c==='labor')document.getElementById(`pl_${i}_${j}_${k}`).textContent=laborLabel(+v,LABOR_V);plRefresca()}
+function plMas(i,j){plan.filas[i].dias[j].lineas.push({labor:'',horas:'',mesas:'',dudoso:false});plGuardaBorrador();plRender()}
+function plRm(i,j,k){plan.filas[i].dias[j].lineas.splice(k,1);plGuardaBorrador();plRender()}
+function plW(i,v){plan.filas[i].w=v;plRefresca()}
+function plPer(i,t,c,v){plan.filas[i].dias.filter(d=>d.tipo===t).forEach(d=>{d[c]=v;d.conf=true});plGuardaBorrador();plRender()}
+async function plSet(c,v){
+  plan[c]=v;
+  if(c!=='ciclo'){if(c==='lunes'){if(v){const d=new Date(v+'T12:00:00');plan.lunes=plIso(v,-((d.getDay()+6)%7))}plan.filas.forEach(f=>f.dias.forEach(d=>{d.conf=false}));plPeriodos()}
+    loading(true,'Actualizando…');try{await plDatos()}catch(e){toast('Error: '+e.message)}loading(false)}
+  plGuardaBorrador();plRender();
+}
+function plDescartar(){if(!confirm('¿Descartar esta planilla? Habría que volver a leer la foto.'))return;try{localStorage.removeItem(PL_DRAFT)}catch(e){}plan=null;plFoto=null;closeModal()}
+function plRegistros(R){
+  const out=[];
+  plan.filas.forEach((f,i)=>f.dias.forEach((d,j)=>{
+    const r=R[i+'_'+j];if(!d.on||r.ex||r.er.length)return;
+    const w=wById(f.w),zo=wZonaOrigen(w),prest=zo&&zo!==plan.pid?zo:null,aus=d.tipo!=='labores';
+    const tipo=aus?(d.tipo==='ausente'?'sin':d.tipo):null,cf=tipo?TIPO_AUS[tipo]:null;
+    const c=!aus?plan.ciclos.find(x=>x.id===plan.ciclo&&x.inicio<=r.fe&&(x.fin===null||x.fin>=r.fe)):null;
+    out.push({id:'foto_'+r.fe+'_'+f.w,data:{fecha:r.fe,workerId:f.w,
+      labores:aus?[]:d.lineas.map(l=>({laborId:+l.labor,horas:plNum(l.horas),mesas:+l.labor===ID_APOYO?0:nM(plNum(l.mesas)),cajas:0,postura:null,eval:null})),
+      obs:d.nota.trim(),fotos:0,prestadoDe:prest,subjefeOrigen:prest?(w.subjefe||''):null,
+      cicloId:c?c.id:null,cicloTemporada:c?c.temporada:null,cicloSector:c?c.sector||null:null,
+      ausente:aus,tipoAusencia:tipo,licencia:tipo==='licencia',vacaciones:tipo==='vacaciones',
+      ausAM:cf&&cf.usaJornada?true:null,ausPM:cf&&cf.usaJornada?true:null,
+      ausInicio:cf&&cf.usaPeriodo?d.ini:null,ausFin:cf&&cf.usaPeriodo?d.fin:null,
+      reemplazoPredioId:null,reemplazoWorkerId:null,apoyos:null,
+      lv:LABOR_V,ts:Date.now(),creadoPor:currentUser.uid,origenDato:'planilla_foto'}});
+  }));
+  return out;
+}
+async function plGuardar(){
+  if(plOcupado)return;
+  if(!navigator.onLine){toast('⚠️ Sin internet. La revisión queda guardada en este teléfono');return}
+  plOcupado=true;loading(true,'Comprobando…');
+  try{
+    await plDatos();                       // por si alguien registró mientras se revisaba
+    const R=plRevisar(),e=plEstado(R);
+    if(e.er||!e.ok){loading(false);plRender();toast('⚠️ Hay datos por corregir');return}
+    loading(false);
+    if(!confirm(`Se guardarán ${e.ok} registros de ${plan.sub}, semana del ${fD(plan.lunes)}.${e.av?`\n\n${e.av} tienen avisos sin resolver.`:''}\n\n¿Guardar?`))return;
+    const regs=plRegistros(R),pid=plan.pid,b=db.batch();
+    regs.forEach(x=>b.set(colRegistros(pid).doc(x.id),x.data));
+    loading(true,`Guardando ${regs.length} registros…`);
+    await b.commit();
+    try{localStorage.removeItem(PL_DRAFT)}catch(_){}
+    plan=null;plFoto=null;loading(false);closeModal();toast(`✅ ${regs.length} registros guardados en ${PREDIOS[pid].nombre}`);
+  }catch(err){toast('Error al guardar: '+err.message)}
+  finally{loading(false);plOcupado=false}
+}
+async function saveLectorUrl(){
+  if(!isAdmin()){toast('Solo admin puede cambiar los parámetros');return}
+  const u=document.getElementById('cfgLector').value.trim();
+  if(u&&!/^https:\/\/[^\s]+$/.test(u)){toast('⚠️ La dirección debe empezar con https://');return}
+  try{await db.collection('arr_config').doc('global').set({lectorUrl:u},{merge:true});cfgGlobal.lectorUrl=u;toast(u?'✅ Lector configurado':'Lector desactivado')}catch(e){toast('Error: '+e.message)}
 }
 
 async function delEntry(id){
@@ -2162,7 +2486,7 @@ function renderAvance(){
   document.getElementById('statsRow').innerHTML=`
     <div class="sbox"><div class="sval">${rCache.length}</div><div class="slbl">Total reg.</div></div>
     <div class="sbox"><div class="sval">${tH.toFixed(1)}</div><div class="slbl">Horas hoy</div></div>
-    <div class="sbox"><div class="sval">${tM}</div><div class="slbl">Mesas hoy</div></div>`;
+    <div class="sbox"><div class="sval">${nM(tM)}</div><div class="slbl">Mesas hoy</div></div>`;
   const wd=weekDates();
   let wRegs=rCache.filter(r=>wd.includes(r.fecha));
   const wMesas=e=>(e.labores||[{mesas:e.mesas||0}]).reduce((s,l)=>s+(l.mesas||0),0);
@@ -2173,7 +2497,7 @@ function renderAvance(){
     return `<div style="margin-bottom:8px">
       <div style="display:flex;justify-content:space-between;align-items:baseline">
         <span style="font-size:12px;font-weight:600">${wDisplay(w)}</span>
-        <span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted)">${tot} mesas</span>
+        <span style="font-family:'DM Mono',monospace;font-size:10px;color:var(--muted)">${nM(tot)} mesas</span>
       </div>
       <div class="avbar"><div class="avfill" style="width:${Math.round(tot/maxM*100)}%"></div></div>
     </div>`;
@@ -2193,7 +2517,7 @@ function renderAvance(){
         <td style="padding:6px 3px;font-weight:${isT?700:400}">${DIAS[i]} ${iso.slice(8)}</td>
         <td style="text-align:right;padding:6px 3px">${dr.length}</td>
         <td style="text-align:right;padding:6px 3px;font-family:'DM Mono',monospace">${h.toFixed(1)}</td>
-        <td style="text-align:right;padding:6px 3px;font-family:'DM Mono',monospace">${m}</td>
+        <td style="text-align:right;padding:6px 3px;font-family:'DM Mono',monospace">${nM(m)}</td>
       </tr>`;}).join('')}</tbody></table>`;
   const lc={};todayE.forEach(e=>{if(e.ausente)return;const elv=recLV(e);const labs=e.labores||[{laborId:e.laborId}];labs.forEach(lr=>{const l=laborInfo(lr.laborId,elv);const k=l?`${lr.laborId}${elv<2?' (ant.)':''}. ${l.d}`:`#${lr.laborId}`;lc[k]=(lc[k]||0)+1})});
   const sorted=Object.entries(lc).sort((a,b)=>b[1]-a[1]).slice(0,5);
@@ -2449,7 +2773,7 @@ function progPintarDias(prog,progDays,mondayIso,subjefe,contentDiv){
     let tasksHTML=tasks.length?tasks.map((t,i)=>{
       const l=laborInfo(t.laborId,progLV);
       const tNorm=normLaborId(t.laborId,progLV);
-      const mesasDe=ents=>ents.reduce((s,e)=>{const ls=e.labores||[{laborId:e.laborId,mesas:e.mesas||0}];return s+ls.filter(lr=>normLaborId(lr.laborId,recLV(e))===tNorm).reduce((ss,lr)=>ss+(lr.mesas||0),0)},0);
+      const mesasDe=ents=>nM(ents.reduce((s,e)=>{const ls=e.labores||[{laborId:e.laborId,mesas:e.mesas||0}];return s+ls.filter(lr=>normLaborId(lr.laborId,recLV(e))===tNorm).reduce((ss,lr)=>ss+(lr.mesas||0),0)},0));
       // 2026-11-18: con 2+ épocas vigentes ese día y tarea sin época, NO se suman las épocas
       // (mezclar Primor y Verano contra una sola meta no tiene sentido): se muestra el real por época y no hay % de avance.
       const csDia=t.cicloId?[]:getCiclosEn(activePred,subjefe,dayIso);
@@ -3675,7 +3999,7 @@ function buildSheetTrabajadores(regs,ws){
   });
   const rows=[['Trabajador','Subjefe','Días reportados','Horas totales','Mesas totales','Cajas cosechadas','Sin justificación (días)','Justificadas (días)','Retiros (días)','Licencias médicas (días)','Vacaciones (días)']];
   Object.values(map).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es',{sensitivity:'base'})).forEach(m=>{
-    rows.push([m.nombre,m.subjefe,m.dias.size,Number(m.horas.toFixed(2)),m.mesas,m.cajas,m.ausencias,m.justificadas,m.retiros,m.licencias,m.vacaciones]);
+    rows.push([m.nombre,m.subjefe,m.dias.size,Number(m.horas.toFixed(2)),nM(m.mesas),m.cajas,m.ausencias,m.justificadas,m.retiros,m.licencias,m.vacaciones]);
   });
   return rows;
 }
@@ -3700,7 +4024,7 @@ function buildSheetLabores(regs,ws){
   const keys=Object.keys(map);
   const nums=keys.filter(k=>!String(k).startsWith('v1_')).map(Number).sort((a,b)=>a-b);
   const legacy=keys.filter(k=>String(k).startsWith('v1_')).sort();
-  const push=(code,desc,m)=>rows.push([code,desc,Number(m.horas.toFixed(2)),Number((m.horas/hj).toFixed(2)),Math.round(costoDeHoras(m.horas)),pctTxt(m.horas,totH),m.mesas,m.cajas,m.trabajadores.size,m.dias.size]);
+  const push=(code,desc,m)=>rows.push([code,desc,Number(m.horas.toFixed(2)),Number((m.horas/hj).toFixed(2)),Math.round(costoDeHoras(m.horas)),pctTxt(m.horas,totH),nM(m.mesas),m.cajas,m.trabajadores.size,m.dias.size]);
   nums.forEach(id=>{const lab=LABORES.find(x=>x.id===id);push(id,lab?lab.d:'(desconocida)',map[id])});
   legacy.forEach(k=>{const oldId=Number(String(k).slice(3));const lab=LABORES_V1.find(x=>x.id===oldId);push('ant. '+oldId,(lab?lab.d:'(desconocida)')+' (lista antigua)',map[k])});
   if(rows.length>1)rows.push(['TOTAL','',Number(totH.toFixed(2)),Number((totH/hj).toFixed(2)),Math.round(costoDeHoras(totH)),totH>0?100:0,'','','','']);
@@ -3722,7 +4046,7 @@ function buildSheetCumplimientoFiltered(regs,ws,progs,f){
         },0);
         const meta=t.metaMesas||0;
         const pct=meta>0?Math.round(realMesas/meta*100):'';
-        rows.push([iso,p.subjefe,t.laborId||'',lab?lab.d:'',t.postura?('Postura '+t.postura):(t.modulo||''),meta||'',realMesas,pct]);
+        rows.push([iso,p.subjefe,t.laborId||'',lab?lab.d:'',t.postura?('Postura '+t.postura):(t.modulo||''),meta||'',nM(realMesas),pct]);
       });
     });
   });
@@ -3896,7 +4220,7 @@ function buildSheetEncargados(regs,ws){
     const nums=keys.filter(k=>!String(k).startsWith('v1_')).map(Number).sort((a,b)=>a-b);
     const legacy=keys.filter(k=>String(k).startsWith('v1_')).sort();
     const push=(code,desc,m)=>{
-      rows.push([s,code,desc,Number(m.horas.toFixed(2)),m.mesas,Number((m.horas/hj).toFixed(2)),Math.round(costoDeHoras(m.horas))]);
+      rows.push([s,code,desc,Number(m.horas.toFixed(2)),nM(m.mesas),Number((m.horas/hj).toFixed(2)),Math.round(costoDeHoras(m.horas))]);
       sh+=m.horas;
     };
     nums.forEach(id=>{const lab=LABORES.find(x=>x.id===id);push(id,lab?lab.d:'(desconocida)',map[s][id])});
@@ -3977,7 +4301,7 @@ function buildSheetEfLabor(ef){
     const rates=Object.entries(m.trab).map(([wid,t])=>({wid,r:t.mesas/t.horas})).sort((a,b)=>b.r-a.r);
     const nm=wid=>{const w=wById(wid);return w?wDisplay(w):'(?)'};
     const best=rates[0],worst=rates[rates.length-1];
-    rows.push([li.code,li.desc,r2(m.horas),m.mesas,r2(m.mesas/m.horas),rates.length,
+    rows.push([li.code,li.desc,r2(m.horas),nM(m.mesas),r2(m.mesas/m.horas),rates.length,
       best?`${nm(best.wid)} (${r2(best.r)} mesas/h)`:'',
       rates.length>1?`${nm(worst.wid)} (${r2(worst.r)} mesas/h)`:'',
       (k===ID_COSECHA&&m.cajas>0)?r2(m.cajas/m.horas):'']);
@@ -4000,7 +4324,7 @@ function buildSheetEfTrab(ef,ws){
     return{w,ls,th,idx};
   }).filter(x=>x.w).sort((a,b)=>b.idx-a.idx);
   items.forEach(it=>{
-    it.ls.sort((a,b)=>b.horas-a.horas).forEach(x=>rows.push([wDisplay(it.w),it.w.subjefe,x.li.code,x.li.desc,r2(x.horas),x.mesas,r2(x.rate),r2(x.avg),Math.round(x.rate/x.avg*100)]));
+    it.ls.sort((a,b)=>b.horas-a.horas).forEach(x=>rows.push([wDisplay(it.w),it.w.subjefe,x.li.code,x.li.desc,r2(x.horas),nM(x.mesas),r2(x.rate),r2(x.avg),Math.round(x.rate/x.avg*100)]));
     rows.push([wDisplay(it.w)+' — ÍNDICE GLOBAL',it.w.subjefe,'','',r2(it.th),'','','',Math.round(it.idx)]);
   });
   rows.push([]);rows.push(['Notas:']);
@@ -4382,7 +4706,7 @@ function avMedibles(regsHist){
   const H={};
   regsHist.forEach(r=>{if(r.ausente)return;const lv=recLV(r);(r.labores||[]).forEach(l=>{
     const k=avKey(normLaborId(l.laborId,lv));H[k]=H[k]||{h:0,m:0};H[k].h+=+l.horas||0;H[k].m+=+l.mesas||0;})});
-  return k=>!(H[k]&&H[k].h>0&&!(H[k].m>0));
+  return k=>k!==avKey(ID_APOYO)&&!(H[k]&&H[k].h>0&&!(H[k].m>0));
 }
 // regsPorZona: {z:[registros desde (miércoles − lookback) hasta corte]}
 function calcAvanceSemanal(regsPorZona,progs,wed,corte){
@@ -4412,7 +4736,7 @@ function calcAvanceSemanal(regsPorZona,progs,wed,corte){
       const eps=new Set(regsZ.filter(r=>r.workerId===w.id&&!r.ausente&&r.cicloId).map(r=>r.cicloId));
       const porLab=med.map(l=>{
         const aplica=!l.cicloId||!eps.size||eps.has(l.cicloId);
-        const real=propios.filter(r=>!r.ausente&&(!l.cicloId||r.cicloId===l.cicloId)).reduce((s,r)=>{const lv=recLV(r);return s+(r.labores||[]).filter(x=>avKey(normLaborId(x.laborId,lv))===l.lk).reduce((ss,x)=>ss+(+x.mesas||0),0)},0);
+        const real=nM(propios.filter(r=>!r.ausente&&(!l.cicloId||r.cicloId===l.cicloId)).reduce((s,r)=>{const lv=recLV(r);return s+(r.labores||[]).filter(x=>avKey(normLaborId(x.laborId,lv))===l.lk).reduce((ss,x)=>ss+(+x.mesas||0),0)},0));
         return {l,real,aplica,pct:M&&aplica?real/M*100:null,esp:l.esp*100};
       });
       const apl=porLab.filter(x=>x.aplica);
@@ -4618,10 +4942,10 @@ function calcAvanceDiario(R){
           if(!it){it={k,l,cod:ln.laborId,desc:info?info.d:'(labor '+ln.laborId+')',mesas:0,horas:0,
             ep:r.cicloTemporada?{temporada:r.cicloTemporada,sector:r.cicloSector||null}:null,
             prog:!!(l&&l.dias.includes(d)),med:!!(l&&medK.has(l.k))};items.push(it)}
-          it.mesas+=mesas;it.horas+=horas;vistos.add(k);
+          it.mesas=nM(it.mesas+mesas);it.horas+=horas;vistos.add(k);
         })});
         // acumulado por labor programada medible
-        items.forEach(it=>{if(it.l&&it.med){acum[it.k]=(acum[it.k]||0)+it.mesas;it.acum=acum[it.k];it.pct=M?it.acum/M*100:null;it.esp=espA(it.l,d)}});
+        items.forEach(it=>{if(it.l&&it.med){acum[it.k]=nM((acum[it.k]||0)+it.mesas);it.acum=acum[it.k];it.pct=M?it.acum/M*100:null;it.esp=espA(it.l,d)}});
         // labores programadas ese día que le corresponden y no registró
         const faltan=(aus||prestA)?[]:labs.filter(l=>l.dias.includes(d)&&medK.has(l.k)&&!vistos.has(l.k)&&(!l.cicloId||!x.eps.size||x.eps.has(l.cicloId)))
           .map(l=>({k:l.k,l,cod:l.cod,desc:l.desc,falta:true,acum:acum[l.k]||0,pct:M?(acum[l.k]||0)/M*100:null,esp:espA(l,d),
@@ -4638,7 +4962,7 @@ function calcAvanceDiario(R){
       const ts=progDia(d).filter(t=>t.laborId!=null&&t.laborId!=='').map(t=>{
         const lk=avKey(normLaborId(+t.laborId,G.prog.lv||1)),info=laborInfo(+t.laborId,G.prog.lv||1);
         const m=rd.filter(r=>!t.cicloId||r.cicloId===t.cicloId).reduce((s,r)=>{const lv=recLV(r);return s+(r.labores||[]).filter(ln=>avKey(normLaborId(ln.laborId,lv))===lk).reduce((ss,ln)=>ss+(+ln.mesas||0),0)},0);
-        return {cod:t.laborId,desc:info?info.d:'',meta:+t.metaMesas||0,m,ep:t.cicloId?{temporada:t.cicloTemporada,sector:t.cicloSector}:null};
+        return {cod:t.laborId,desc:info?info.d:'',meta:+t.metaMesas||0,m:nM(m),ep:t.cicloId?{temporada:t.cicloTemporada,sector:t.cicloSector}:null};
       });
       return {d,ts};
     });
@@ -4805,7 +5129,7 @@ async function avRender(){
 // argumentar frente a él si ajustar sus plantas (reducir / mantener / aumentar).
 // Ayuda recibida = horas de apoyo registradas en sus entradas. Desde 2026-12-01 el apoyo trae la labor;
 // en registros antiguos (sin labor) las horas se reparten entre las labores del día según sus horas (estimado).
-// Ayuda dada = horas que él figura como apoyo en entradas de otros encargados.
+// Ayuda dada = horas que él figura como apoyo en entradas de otros encargados, o su labor 73 (por día, la mayor).
 // % ayuda = recibida ÷ (propias + recibida). % dada = dada ÷ (propias + dada).
 // Reducir: % ayuda > 15 %. Aumentar: % dada > 15 % y % ayuda < 5 %. Mantener: resto. Sin datos: < 24 h propias.
 const CAPA_UMBRAL=15,CAPA_SIN_AYUDA=5,CAPA_MIN_H=24;
@@ -4821,19 +5145,24 @@ function capaInitSel(){
   if(h&&!h.value)h.value=todayIso;
   if(d&&!d.value)d.value=avIsoMas(todayIso,-27);
 }
+// Horas dadas por día: el mismo apoyo puede venir por la labor 73 (su registro) y por "persona de apoyo"
+// (registro del ayudado). Se toma la mayor de las dos, no la suma, para no contarlo dos veces.
+const capaDia=(X,f)=>X.dDia[f]||(X.dDia[f]={lab:0,ap:0});
 function calcCapaAyuda(rz,zonas,subF){
   // encargados a evaluar
   const ws=[];
   zonas.forEach(z=>encargadosZona(z).forEach(w=>{if((!subF||nSub(w.subjefe)===nSub(subF))&&!ws.some(x=>x.id===w.id))ws.push({w,z})}));
-  const idx={};ws.forEach(o=>{idx[o.w.id]={w:o.w,z:o.z,sub:o.w.subjefe,prop:0,rec:0,recEst:0,dada:0,dias:new Set(),lab:{},dadaA:{}}});
+  const idx={};ws.forEach(o=>{idx[o.w.id]={w:o.w,z:o.z,sub:o.w.subjefe,prop:0,rec:0,recEst:0,dada:0,dDia:{},dias:new Set(),lab:{},dadaA:{}}});
   const lab=(X,id)=>X.lab[id]||(X.lab[id]={id,prop:0,rec:0});
   PRED_ORDER.forEach(z=>(rz[z]||[]).forEach(r=>{
     if(r.ausente)return;
     const lv=recLV(r);
-    const lines=(r.labores||[]).map(l=>({id:normLaborId(l.laborId,lv),h:+l.horas||0}));
+    const todas=(r.labores||[]).map(l=>({id:normLaborId(l.laborId,lv),h:+l.horas||0}));
+    const lines=todas.filter(l=>l.id!==ID_APOYO);   // la 73 es tiempo dado a otro, no trabajo en sus plantas
     const X=idx[r.workerId];
     if(X){
       X.dias.add(r.fecha);
+      todas.forEach(l=>{if(l.id===ID_APOYO)capaDia(X,r.fecha).lab+=l.h});
       lines.forEach(l=>{X.prop+=l.h;lab(X,l.id).prop+=l.h});
       (r.apoyos||[]).forEach(a=>{
         const h=+a.horas||0;if(!h)return;X.rec+=h;
@@ -4847,12 +5176,13 @@ function calcCapaAyuda(rz,zonas,subF){
     }
     (r.apoyos||[]).forEach(a=>{
       const Y=idx[a.workerId];if(!Y||a.workerId===r.workerId)return;
-      const h=+a.horas||0;Y.dada+=h;
+      const h=+a.horas||0;capaDia(Y,r.fecha).ap+=h;
       const o=wById(r.workerId,z);const nm=o?wDisplay(o):'—';Y.dadaA[nm]=(Y.dadaA[nm]||0)+h;
     });
   }));
   const out=Object.values(idx).map(X=>{
     const plantas=+X.w.plantas||0;
+    X.dada=Object.values(X.dDia).reduce((s,d)=>s+Math.max(d.lab,d.ap),0);
     const pctRec=(X.prop+X.rec)>0?X.rec/(X.prop+X.rec)*100:null;
     const pctDada=(X.prop+X.dada)>0?X.dada/(X.prop+X.dada)*100:null;
     const labs=Object.values(X.lab).filter(l=>l.rec>0).map(l=>({...l,pct:(l.prop+l.rec)>0?l.rec/(l.prop+l.rec)*100:0})).sort((a,b)=>b.rec-a.rec);
@@ -4894,6 +5224,7 @@ function buildCapaHTML(C,f,doc){
   • 🔻 <b>Reducir</b> si la ayuda supera el ${CAPA_UMBRAL} %. Plantas sugeridas = plantas × (100 % − % ayuda).<br>
   • 🔺 <b>Puede llevar más</b> si dio más del ${CAPA_UMBRAL} % de su tiempo a otros y casi no recibió ayuda (menos de ${CAPA_SIN_AYUDA} %). Plantas sugeridas = plantas × (sus horas + horas dadas) ÷ sus horas.<br>
   • ✅ <b>Mantener</b> en los demás casos. … <b>Sin datos</b> si trabajó menos de ${CAPA_MIN_H} h en el periodo.<br>
+  • <b>Horas dadas</b>: por día se toma la mayor entre su labor 73 (Apoyo de trabajo a otro encargado) y las horas en que otros lo anotaron como persona de apoyo, para no contarlas dos veces. La labor 73 no suma a sus horas propias.<br>
   • Solo cuenta el apoyo que los subjefes registraron. Antes del 01-12-2026 el apoyo no indicaba la labor: esas horas se reparten entre las labores del día (estimado). Las sugerencias son un punto de partida para conversar, no una decisión automática.</div>`;
   const body=crit+(tarjetas||'<div style="padding:16px;color:#6B7280">Sin encargados en esta selección.</div>');
   if(!doc)return body;
@@ -4929,7 +5260,7 @@ async function capaDescargarExcel(){
   R.C.forEach(x=>rows.push([PREDIOS[x.z].nombre,x.sub,wDisplay(x.w),x.plantas,x.dias,+x.prop.toFixed(1),+x.rec.toFixed(1),+x.recEst.toFixed(1),x.pctRec==null?'':Math.round(x.pctRec),+x.dada.toFixed(1),x.pctDada==null?'':Math.round(x.pctDada),x.sug,x.plSug==null?'':x.plSug]));
   const rl=[['Zona','Subjefe','Encargado','Labor','Horas propias en la labor','Horas de ayuda en la labor','% ayuda en la labor']];
   R.C.forEach(x=>x.labs.forEach(l=>rl.push([PREDIOS[x.z].nombre,x.sub,wDisplay(x.w),capaLabNom(l.id),+l.prop.toFixed(1),+l.rec.toFixed(1),Math.round(l.pct)])));
-  const crit=[['Criterio'],['Periodo: '+fDMY(R.f.desde)+' a '+fDMY(R.f.hasta)],['% ayuda = horas de apoyo recibidas ÷ (horas propias + horas de apoyo).'],['Reducir: % ayuda > '+CAPA_UMBRAL+' %. Plantas sugeridas = plantas × (1 − % ayuda), redondeado a 100.'],['Puede llevar más: % dado a otros > '+CAPA_UMBRAL+' % y % ayuda < '+CAPA_SIN_AYUDA+' %. Plantas sugeridas = plantas × (horas propias + dadas) ÷ horas propias.'],['Mantener: resto. Sin datos suficientes: menos de '+CAPA_MIN_H+' h propias.'],['Apoyo antes del 01-12-2026 sin labor: se reparte entre las labores del día según sus horas (estimado).'],['Solo cuenta el apoyo registrado por los subjefes. No se consideran días ausente.']];
+  const crit=[['Criterio'],['Periodo: '+fDMY(R.f.desde)+' a '+fDMY(R.f.hasta)],['% ayuda = horas de apoyo recibidas ÷ (horas propias + horas de apoyo).'],['Reducir: % ayuda > '+CAPA_UMBRAL+' %. Plantas sugeridas = plantas × (1 − % ayuda), redondeado a 100.'],['Puede llevar más: % dado a otros > '+CAPA_UMBRAL+' % y % ayuda < '+CAPA_SIN_AYUDA+' %. Plantas sugeridas = plantas × (horas propias + dadas) ÷ horas propias.'],['Mantener: resto. Sin datos suficientes: menos de '+CAPA_MIN_H+' h propias.'],['Apoyo antes del 01-12-2026 sin labor: se reparte entre las labores del día según sus horas (estimado).'],['Horas dadas a otros: por día, la mayor entre su labor 73 y las horas en que figura como persona de apoyo. La labor 73 no suma a sus horas propias.'],['Solo cuenta el apoyo registrado por los subjefes. No se consideran días ausente.']];
   const wb=XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,aoaToSheet(rows),'Ayuda por encargado');
   XLSX.utils.book_append_sheet(wb,aoaToSheet(rl),'Ayuda por labor');
@@ -5422,7 +5753,7 @@ td{padding:5px 6px;border-bottom:1px solid #E9E3D7}
 <p>${dbEsc(pD().nombre)} · ${fD(f.desde)} → ${fD(f.hasta)}${f.subjefe?' · Subjefe: '+dbEsc(f.subjefe):''} · Generado ${new Date().toLocaleString('es-CL')}</p></div>
 <div class="wrap">
 <div class="kpis">
-${kpi(regs.length,'Registros')}${kpi(trabAct.size,'Trabajadores')}${kpi(horas.toFixed(1),'Horas')}${kpi((horas/hj).toFixed(1),'Jornadas')}${kpi(mesas,'Mesas')}${kpi(cajas,'Cajas')}${kpi(fmtCLP(costo),'Costo')}${kpi(nAus,'Ausencias')}
+${kpi(regs.length,'Registros')}${kpi(trabAct.size,'Trabajadores')}${kpi(horas.toFixed(1),'Horas')}${kpi((horas/hj).toFixed(1),'Jornadas')}${kpi(nM(mesas),'Mesas')}${kpi(cajas,'Cajas')}${kpi(fmtCLP(costo),'Costo')}${kpi(nAus,'Ausencias')}
 </div>
 ${cfgGlobal.costoJornada?'':'<p class="note">ℹ️ Costo jornada no configurado en la app: los costos se muestran en $0.</p>'}
 <div class="card"><h2>⏱ Horas y costo por encargado</h2>${subs.length?subs.map(([s,h])=>dbBar('👤 '+s,h.toFixed(1)+' h · '+fmtCLP(costoDeHoras(h)),h/maxSubH*100,'#40916C')).join(''):'<p class="note">Sin datos</p>'}</div>
